@@ -13,7 +13,30 @@ const normalizeUser = (data) => {
     clientRole = 'ADMIN';
   } else if (rawRole.includes('MANAGE')) {
     clientRole = 'THEATER_MANAGER';
-    if (!assignedCinemaId) assignedCinemaId = 1;
+    // If not directly present in backend response, check locally saved managers
+    if (!assignedCinemaId && typeof window !== 'undefined') {
+      try {
+        const customManagers = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
+        const matched = customManagers.find((m) => m.email?.toLowerCase() === data.email?.toLowerCase());
+        if (matched?.assignedCinemaId || matched?.theaterId) {
+          assignedCinemaId = matched.assignedCinemaId || matched.theaterId;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // Derive preferred city from assigned theater if possible
+  let preferredCity = data.preferredCity;
+  if (!preferredCity && assignedCinemaId && typeof window !== 'undefined') {
+    try {
+      const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+      const matchedTh = customTheaters.find((t) => Number(t.id) === Number(assignedCinemaId));
+      if (matchedTh?.city) preferredCity = matchedTh.city;
+    } catch {
+      // ignore
+    }
   }
 
   return {
@@ -21,11 +44,12 @@ const normalizeUser = (data) => {
     email: data.email,
     fullName: data.fullName || data.name || 'Trio Member',
     phone: data.phone || '+91 98765 43210',
-    preferredCity: data.preferredCity || localStorage.getItem('trio_city') || 'Hyderabad',
+    preferredCity: preferredCity || localStorage.getItem('trio_city') || 'Hyderabad',
     membershipPlan: clientRole === 'CUSTOMER' ? (data.membershipPlan || 'Trio Premiere Member') : 'Enterprise Staff',
     role: clientRole,
     backendRole: data.role,
     assignedCinemaId,
+    theaterId: assignedCinemaId,
   };
 };
 

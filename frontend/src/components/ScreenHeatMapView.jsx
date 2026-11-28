@@ -3,13 +3,19 @@ import { Flame, TrendingUp, IndianRupee, Layers } from 'lucide-react';
 import { computeScreenHeatMap } from '../data/screenLayoutStore';
 
 export default function ScreenHeatMapView({ theaterId = 1, screens = [] }) {
-  const availableScreens = screens.length
-    ? screens
-    : [
-        { id: 1, name: 'Screen 1 (IMAX Laser)' },
-        { id: 2, name: 'Screen 2 (Dolby Atmos)' },
-      ];
+  if (!screens || screens.length === 0) {
+    return (
+      <div className="surface-card" style={{ padding: '2rem', textAlign: 'center', color: 'var(--muted-foreground)' }}>
+        <Flame size={32} color="var(--primary)" style={{ marginBottom: '0.5rem', opacity: 0.7 }} />
+        <h4 style={{ color: 'var(--foreground)', marginBottom: '0.25rem' }}>No Auditoriums Configured</h4>
+        <p style={{ fontSize: '0.82rem' }}>
+          Add screens and design seat layouts in Screen Management to activate the live seat thermal demand grid and section revenue metrics.
+        </p>
+      </div>
+    );
+  }
 
+  const availableScreens = screens;
   const [selectedScreenId, setSelectedScreenId] = useState(availableScreens[0].id);
   const currentScreen =
     availableScreens.find((s) => Number(s.id) === Number(selectedScreenId)) || availableScreens[0];

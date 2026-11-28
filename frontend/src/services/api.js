@@ -84,7 +84,9 @@ export const bookingApi = {
 };
 
 export const userApi = {
-  getAllUsers: () => api.get('/api/users'),
+  getAllUsers: () => api.get('/api/admin/users').catch(() => api.get('/api/users')),
+  getManagers: () => api.get('/api/admin/managers'),
+  createManager: (data) => api.post('/api/admin/managers', data),
   updateUserRole: (id, role) => api.put(`/api/users/${id}/role`, { role }),
   assignCinema: (id, cinemaId) => api.put(`/api/users/${id}/assign-cinema`, { cinemaId }),
 };

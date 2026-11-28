@@ -61,6 +61,16 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping("/{id}/assign-cinema")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Assign cinema to user")
+    public ResponseEntity<UserResponse> assignCinema(@PathVariable Long id, @RequestBody java.util.Map<String, Object> payload) {
+        Object rawId = payload.get("cinemaId") != null ? payload.get("cinemaId") : payload.get("theaterId");
+        Long theaterId = rawId != null ? Long.valueOf(rawId.toString()) : null;
+        UserResponse response = userService.assignTheater(id, theaterId);
+        return ResponseEntity.ok(response);
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Delete user by ID (Admin only)")

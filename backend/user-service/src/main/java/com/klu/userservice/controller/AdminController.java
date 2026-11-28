@@ -45,4 +45,13 @@ public class AdminController {
         UserResponse manager = userService.createManager(request);
         return new ResponseEntity<>(manager, HttpStatus.CREATED);
     }
+
+    @PutMapping("/managers/{id}/assign-theater")
+    @Operation(summary = "Assign a manager to a specific theater (Admin only)")
+    public ResponseEntity<UserResponse> assignTheater(@PathVariable Long id, @RequestBody java.util.Map<String, Object> payload) {
+        Object rawId = payload.get("theaterId") != null ? payload.get("theaterId") : payload.get("cinemaId");
+        Long theaterId = rawId != null ? Long.valueOf(rawId.toString()) : null;
+        UserResponse updated = userService.assignTheater(id, theaterId);
+        return ResponseEntity.ok(updated);
+    }
 }

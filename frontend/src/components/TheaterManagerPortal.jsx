@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard,
   Film,
@@ -16,13 +16,20 @@ import {
   Crown,
   Grid3X3,
   Edit3,
+  Trash2,
+  TrendingUp,
+  Users,
+  Clock,
+  MapPin,
+  BarChart3,
+  Activity,
 } from 'lucide-react';
 import { showApi, bookingApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AnalyticsDashboard from './AnalyticsCharts';
 import ScreenLayoutDesigner from './ScreenLayoutDesigner';
 import ScreenHeatMapView from './ScreenHeatMapView';
-import { FLAGSHIP_THEATERS, MOVIES_CATALOG } from '../data/catalog';
+import { MOVIES_CATALOG, FLAGSHIP_THEATERS } from '../data/catalog';
 import { getScreenLayout, layoutToDatabaseSeats } from '../data/screenLayoutStore';
 
 const MANAGER_NAV = [
@@ -39,16 +46,31 @@ const MANAGER_NAV = [
 export default function TheaterManagerPortal({ onBack }) {
   const { user, isAdmin } = useAuth();
   const [activePage, setActivePage] = useState('dashboard');
-  const [selectedCinemaId, setSelectedCinemaId] = useState(user?.assignedCinemaId || 1);
-  const [cinema, setCinema] = useState(FLAGSHIP_THEATERS[0]);
+
+  // Resolve theater ID from user, or fallback to stored manager profile
+  const getInitialTheaterId = () => {
+    if (user?.assignedCinemaId) return user.assignedCinemaId;
+    if (user?.theaterId) return user.theaterId;
+    try {
+      const customManagers = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
+      const matched = customManagers.find((m) => m.email?.toLowerCase() === user?.email?.toLowerCase());
+      if (matched?.assignedCinemaId || matched?.theaterId) return matched.assignedCinemaId || matched.theaterId;
+    } catch {}
+    return null;
+  };
+
+  const [selectedCinemaId, setSelectedCinemaId] = useState(getInitialTheaterId);
+
+  const [cinema, setCinema] = useState(null);
   const [screens, setScreens] = useState([]);
-  const [designerScreenId, setDesignerScreenId] = useState(1);
+  const [designerScreenId, setDesignerScreenId] = useState(null);
   const [editingScreenId, setEditingScreenId] = useState(null);
   const [shows, setShows] = useState([]);
-  const [assignedMovieIds, setAssignedMovieIds] = useState([1, 2, 3, 8]);
+  const [assignedMovieIds, setAssignedMovieIds] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+  const [allTheaters, setAllTheaters] = useState([]);
 
   const [pricing, setPricing] = useState({
     recliner: 450,
@@ -63,10 +85,9 @@ export default function TheaterManagerPortal({ onBack }) {
   });
 
   const [newShow, setNewShow] = useState({
-    movieId: 1,
-    screenId: 1,
-    screenName: 'Screen 1 (IMAX Laser)',
-    startTime: '2026-11-13T18:30',
+    movieId: '',
+    screenId: '',
+    startTime: '',
   });
 
   const showToast = (msg) => {
@@ -74,123 +95,109 @@ export default function TheaterManagerPortal({ onBack }) {
     setTimeout(() => setToast(null), 3500);
   };
 
+  // Sync selectedCinemaId when user changes
+  useEffect(() => {
+    const tid = getInitialTheaterId();
+    if (tid && tid !== selectedCinemaId) {
+      setSelectedCinemaId(tid);
+    }
+  }, [user?.assignedCinemaId, user?.theaterId, user?.email]);
+
   const loadManagerData = () => {
     setLoading(true);
-    const matchedTheater =
-      FLAGSHIP_THEATERS.find((t) => Number(t.id) === Number(selectedCinemaId)) || FLAGSHIP_THEATERS[0];
 
-    const fallbackScreens = [
-      { id: 1, name: 'Screen 1 (IMAX Laser)', totalSeats: 45, screenType: 'IMAX_LASER', rows: 'E (VIP), D (Platinum), C (Gold), B (Silver), A (Standard)' },
-      { id: 2, name: 'Screen 2 (Dolby Atmos)', totalSeats: 45, screenType: 'DOLBY_ATMOS', rows: 'E (VIP), D (Platinum), C (Gold), B (Silver), A (Standard)' },
-      { id: 3, name: 'Screen 3 (4DX Motion)', totalSeats: 40, screenType: '4DX', rows: 'D (VIP), C-A (Motion)' },
-    ];
+    if (!selectedCinemaId) {
+      setCinema(null);
+      setScreens([]);
+      setShows([]);
+      setBookings([]);
+      setAssignedMovieIds([]);
+      setLoading(false);
+      return;
+    }
 
-    const fallbackShows = [
-      {
-        id: 201,
-        screenId: 1,
-        screenName: 'Screen 1 (IMAX Laser)',
-        movieTitle: 'Kalki 2898 AD',
-        startTime: '2026-11-12T11:30:00',
-        reclinerPrice: pricing.recliner,
-        primePrice: pricing.prime,
-        classicPrice: pricing.classic,
-        occupancyPercent: 91,
-      },
-      {
-        id: 202,
-        screenId: 1,
-        screenName: 'Screen 1 (IMAX Laser)',
-        movieTitle: 'Devara: Part 1',
-        startTime: '2026-11-12T15:15:00',
-        reclinerPrice: pricing.recliner,
-        primePrice: pricing.prime,
-        classicPrice: pricing.classic,
-        occupancyPercent: 86,
-      },
-      {
-        id: 203,
-        screenId: 2,
-        screenName: 'Screen 2 (Dolby Atmos)',
-        movieTitle: 'Stree 2: Sarkate Ka Aatank',
-        startTime: '2026-11-12T18:45:00',
-        reclinerPrice: 420,
-        primePrice: 280,
-        classicPrice: 165,
-        occupancyPercent: 79,
-      },
-      {
-        id: 204,
-        screenId: 3,
-        screenName: 'Screen 3 (4DX Motion)',
-        movieTitle: 'Oppenheimer',
-        startTime: '2026-11-12T22:15:00',
-        reclinerPrice: pricing.recliner,
-        primePrice: pricing.prime,
-        classicPrice: pricing.classic,
-        occupancyPercent: 84,
-      },
-    ];
+    const cinemaPromise = showApi.getCinemaById(selectedCinemaId)
+      .then(res => res.data)
+      .catch(() => null);
 
-    const fallbackBookings = [
-      {
-        id: 1,
-        bookingReference: 'TRIO-20261112-8491',
-        movieTitle: 'Kalki 2898 AD',
-        cinemaName: matchedTheater.name,
-        customerName: 'Arjun Verma',
-        userEmail: 'arjun.verma@example.com',
-        seatNumbers: 'E4, E5',
-        finalAmount: 900.0,
-        status: 'CONFIRMED',
-        createdAt: '2026-11-12T19:20:00',
-      },
-      {
-        id: 2,
-        bookingReference: 'TRIO-20261112-5203',
-        movieTitle: 'Devara: Part 1',
-        cinemaName: matchedTheater.name,
-        customerName: 'Priya Sharma',
-        userEmail: 'priya.sharma@example.com',
-        seatNumbers: 'D8',
-        finalAmount: 360.0,
-        status: 'CONFIRMED',
-        createdAt: '2026-11-12T18:45:00',
-      },
-      {
-        id: 3,
-        bookingReference: 'TRIO-20261112-1922',
-        movieTitle: 'Stree 2: Sarkate Ka Aatank',
-        cinemaName: matchedTheater.name,
-        customerName: 'Rahul Reddy',
-        userEmail: 'rahul.reddy@example.com',
-        seatNumbers: 'C1, C2',
-        finalAmount: 590.0,
-        status: 'CONFIRMED',
-        createdAt: '2026-11-12T17:10:00',
-      },
-    ];
+    const screensPromise = showApi.getCinemaScreens(selectedCinemaId)
+      .then(res => (Array.isArray(res.data) ? res.data : []))
+      .catch(() => []);
 
-    Promise.all([
-      showApi.getCinemaById(selectedCinemaId),
-      showApi.getCinemaScreens(selectedCinemaId),
-      showApi.getShows({ cinemaId: selectedCinemaId }),
-      bookingApi.getAllBookings(),
-    ])
-      .then(([cinRes, scrRes, shwRes, bkgRes]) => {
-        setCinema(cinRes.data || matchedTheater);
-        const resolvedScreens = scrRes.data?.length ? scrRes.data : fallbackScreens;
-        setScreens(resolvedScreens);
-        setDesignerScreenId(resolvedScreens[0]?.id || 1);
-        setShows(shwRes.data?.length ? shwRes.data : fallbackShows);
-        setBookings(bkgRes.data?.length ? bkgRes.data : fallbackBookings);
+    const showsPromise = showApi.getShows({ cinemaId: selectedCinemaId })
+      .then(res => (Array.isArray(res.data) ? res.data : []))
+      .catch(() => []);
+
+    const bookingsPromise = bookingApi.getAllBookings()
+      .then(res => {
+        const all = Array.isArray(res.data) ? res.data : [];
+        return all.filter(b =>
+          !b.theaterId || Number(b.theaterId) === Number(selectedCinemaId)
+        );
       })
-      .catch(() => {
-        setCinema(matchedTheater);
-        setScreens(fallbackScreens);
-        setDesignerScreenId(fallbackScreens[0].id);
-        setShows(fallbackShows);
-        setBookings(fallbackBookings);
+      .catch(() => []);
+
+    const theatersPromise = isAdmin
+      ? showApi.getCinemas().then(r => (Array.isArray(r.data) ? r.data : [])).catch(() => [])
+      : Promise.resolve([]);
+
+    Promise.all([cinemaPromise, screensPromise, showsPromise, bookingsPromise, theatersPromise])
+      .then(([cinData, scrData, shwData, bkgData, theatersData]) => {
+        // Resolve cinema information
+        let resolvedCinema = cinData;
+        if (!resolvedCinema) {
+          try {
+            const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+            resolvedCinema = customTheaters.find((t) => Number(t.id) === Number(selectedCinemaId));
+          } catch {}
+        }
+        if (!resolvedCinema) {
+          resolvedCinema = FLAGSHIP_THEATERS.find((t) => Number(t.id) === Number(selectedCinemaId));
+        }
+        if (!resolvedCinema && user?.preferredCity) {
+          resolvedCinema = {
+            id: selectedCinemaId,
+            name: `Trio Cinemas ${user.preferredCity}`,
+            city: user.preferredCity,
+            address: `${user.preferredCity} Multiplex Location`,
+          };
+        }
+        setCinema(resolvedCinema);
+
+        // Resolve screens (from backend or local storage cache)
+        let scrList = Array.isArray(scrData) && scrData.length > 0 ? scrData : [];
+        if (scrList.length === 0) {
+          try {
+            const cachedScreens = JSON.parse(localStorage.getItem('trio_screens_' + selectedCinemaId) || '[]');
+            if (cachedScreens.length > 0) scrList = cachedScreens;
+          } catch {}
+        }
+        setScreens(scrList);
+        setDesignerScreenId(scrList[0]?.id || null);
+
+        // Resolve shows (from backend or local storage cache)
+        let shwList = Array.isArray(shwData) && shwData.length > 0 ? shwData : [];
+        if (shwList.length === 0) {
+          try {
+            const cachedShows = JSON.parse(localStorage.getItem('trio_shows_' + selectedCinemaId) || '[]');
+            if (cachedShows.length > 0) shwList = cachedShows;
+          } catch {}
+        }
+        setShows(shwList);
+        setBookings(bkgData);
+
+        // Admin inspector theaters list
+        let allTh = Array.isArray(theatersData) && theatersData.length > 0 ? theatersData : [];
+        try {
+          const custom = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+          const ids = new Set(allTh.map((t) => t.id));
+          allTh = [...allTh, ...custom.filter((t) => !ids.has(t.id))];
+        } catch {}
+        if (allTh.length === 0) allTh = FLAGSHIP_THEATERS;
+        setAllTheaters(allTh);
+
+        const movieIds = [...new Set(shwList.map((s) => s.movieId).filter(Boolean))];
+        setAssignedMovieIds(movieIds.length > 0 ? movieIds : []);
       })
       .finally(() => setLoading(false));
   };
@@ -199,6 +206,36 @@ export default function TheaterManagerPortal({ onBack }) {
     loadManagerData();
   }, [selectedCinemaId]);
 
+  // ── Computed metrics ──
+  const totalSeats = useMemo(() => {
+    return screens.reduce((acc, s) => {
+      const saved = getScreenLayout(selectedCinemaId, s.id, s.name);
+      const activeCount = layoutToDatabaseSeats(saved).filter(seat => seat.availability === 'ACTIVE').length;
+      return acc + (activeCount || s.totalSeats || 0);
+    }, 0);
+  }, [screens, selectedCinemaId]);
+
+  const avgOccupancy = useMemo(() => {
+    if (shows.length === 0) return 0;
+    return Math.round(shows.reduce((acc, s) => acc + (s.occupancyPercent || 0), 0) / shows.length);
+  }, [shows]);
+
+  const totalRevenue = useMemo(() => {
+    return bookings.reduce((acc, b) => acc + Number(b.finalAmount || 0), 0);
+  }, [bookings]);
+
+  const todayShows = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return shows.filter(s => s.startTime && s.startTime.startsWith(today));
+  }, [shows]);
+
+  // ── Derived display info ──
+  const theaterName = cinema?.name || (selectedCinemaId ? `Theater #${selectedCinemaId}` : 'No Theater Assigned');
+  const theaterCity = cinema?.city || '';
+  const theaterAddress = cinema?.address || '';
+  const managerDisplayName = user?.fullName || 'Manager';
+
+  // ── Handlers ──
   const openDesignerForScreen = (screenId) => {
     setDesignerScreenId(screenId);
     setActivePage('layout-designer');
@@ -206,7 +243,7 @@ export default function TheaterManagerPortal({ onBack }) {
 
   const handleSaveScreen = async (e) => {
     e.preventDefault();
-    if (!screenForm.name.trim()) return;
+    if (!screenForm.name.trim() || !selectedCinemaId) return;
 
     if (editingScreenId) {
       try {
@@ -214,13 +251,17 @@ export default function TheaterManagerPortal({ onBack }) {
       } catch {
         // Offline fallback
       }
-      setScreens((prev) =>
-        prev.map((s) =>
+      setScreens(prev => {
+        const next = prev.map(s =>
           s.id === editingScreenId
             ? { ...s, name: screenForm.name, screenType: screenForm.screenType, totalSeats: Number(screenForm.totalSeats) || s.totalSeats }
             : s
-        )
-      );
+        );
+        try {
+          localStorage.setItem('trio_screens_' + selectedCinemaId, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
       showToast(`Updated ${screenForm.name}.`);
       setEditingScreenId(null);
       setScreenForm({ name: '', screenType: 'DOLBY_ATMOS', totalSeats: 40 });
@@ -241,60 +282,122 @@ export default function TheaterManagerPortal({ onBack }) {
     } catch {
       // Offline fallback
     }
-    setScreens((prev) => [...prev, created]);
+    setScreens(prev => {
+      const next = [...prev, created];
+      try {
+        localStorage.setItem('trio_screens_' + selectedCinemaId, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
     setScreenForm({ name: '', screenType: 'DOLBY_ATMOS', totalSeats: 40 });
     showToast(`Created ${created.name}. Opening Screen Layout Designer...`);
     openDesignerForScreen(created.id);
   };
 
+  const handleDeleteScreen = (screenId, screenName) => {
+    if (!window.confirm(`Delete "${screenName}"? This cannot be undone.`)) return;
+    setScreens(prev => {
+      const next = prev.filter(s => s.id !== screenId);
+      try {
+        localStorage.setItem('trio_screens_' + selectedCinemaId, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    showToast(`Deleted ${screenName}.`);
+  };
+
   const handleLayoutSaved = (savedLayout, dbSeats) => {
-    const activeCount = dbSeats.filter((s) => s.availability === 'ACTIVE').length;
-    setScreens((prev) =>
-      prev.map((s) => (Number(s.id) === Number(savedLayout.screenId) ? { ...s, totalSeats: activeCount } : s))
-    );
+    const activeCount = dbSeats.filter(s => s.availability === 'ACTIVE').length;
+    setScreens(prev => {
+      const next = prev.map(s => (Number(s.id) === Number(savedLayout.screenId) ? { ...s, totalSeats: activeCount } : s));
+      try {
+        localStorage.setItem('trio_screens_' + selectedCinemaId, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
 
   const toggleMovieAssignment = (movieId) => {
-    setAssignedMovieIds((prev) =>
-      prev.includes(movieId) ? prev.filter((id) => id !== movieId) : [...prev, movieId]
+    setAssignedMovieIds(prev =>
+      prev.includes(movieId) ? prev.filter(id => id !== movieId) : [...prev, movieId]
     );
-    showToast('Updated movie assignment for ' + cinema.name);
+    showToast('Updated movie assignment for ' + theaterName);
   };
 
   const handleScheduleShow = async (e) => {
     e.preventDefault();
-    const movie = MOVIES_CATALOG.find((m) => Number(m.id) === Number(newShow.movieId));
-    const scr = screens.find((s) => Number(s.id) === Number(newShow.screenId)) || screens[0];
+    if (!newShow.movieId || !newShow.screenId || !newShow.startTime) {
+      showToast('Please fill in all show fields.');
+      return;
+    }
+
+    const movie = MOVIES_CATALOG.find(m => Number(m.id) === Number(newShow.movieId));
+    const scr = screens.find(s => Number(s.id) === Number(newShow.screenId));
+    if (!scr) return;
+
     const created = {
       id: Date.now(),
-      screenId: scr?.id || 1,
-      screenName: scr?.name || newShow.screenName,
-      movieTitle: movie?.title || 'Kalki 2898 AD',
+      screenId: scr.id,
+      screenName: scr.name,
+      movieId: Number(newShow.movieId),
+      movieTitle: movie?.title || `Movie #${newShow.movieId}`,
       startTime: newShow.startTime,
       reclinerPrice: pricing.recliner,
       primePrice: pricing.prime,
       classicPrice: pricing.classic,
-      occupancyPercent: 45,
+      occupancyPercent: 0,
     };
+
     try {
       await showApi.createShow({ ...created, cinemaId: selectedCinemaId, movieId: newShow.movieId });
     } catch {
       // Offline fallback
     }
-    setShows((prev) => [created, ...prev]);
-    showToast(`Scheduled "${created.movieTitle}" using ${created.screenName}'s saved layout.`);
+
+    setShows(prev => {
+      const next = [created, ...prev];
+      try {
+        localStorage.setItem('trio_shows_' + selectedCinemaId, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setNewShow({ movieId: '', screenId: '', startTime: '' });
+    showToast(`Scheduled "${created.movieTitle}" on ${created.screenName}.`);
   };
 
-  const totalSeats = screens.reduce((acc, s) => {
-    const saved = getScreenLayout(selectedCinemaId, s.id, s.name);
-    const activeCount = layoutToDatabaseSeats(saved).filter((seat) => seat.availability === 'ACTIVE').length;
-    return acc + (activeCount || s.totalSeats || 40);
-  }, 0);
+  const handleDeleteShow = (showId, movieTitle) => {
+    setShows(prev => {
+      const next = prev.filter(s => s.id !== showId);
+      try {
+        localStorage.setItem('trio_shows_' + selectedCinemaId, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    try {
+      showApi.deleteShow(showId);
+    } catch { /* ignore */ }
+    showToast(`Removed show: ${movieTitle}`);
+  };
 
-  const avgOccupancy = Math.round(
-    shows.reduce((acc, s) => acc + (s.occupancyPercent || 80), 0) / (shows.length || 1)
-  );
-  const totalRevenue = bookings.reduce((acc, b) => acc + Number(b.finalAmount || 0), 0);
+  // ── No theater assigned state ──
+  if (!selectedCinemaId && !isAdmin) {
+    return (
+      <div className="portal-shell">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', flexDirection: 'column', gap: '1.25rem', padding: '2rem' }}>
+          <Building2 size={48} color="var(--muted-foreground)" />
+          <h2 style={{ fontSize: '1.4rem', color: 'var(--foreground)' }}>No Theater Assigned</h2>
+          <p style={{ color: 'var(--muted-foreground)', fontSize: '0.9rem', textAlign: 'center', maxWidth: '400px' }}>
+            Your account ({user?.email}) does not have a theater assigned yet. Please contact the administrator to assign a theater to your manager account.
+          </p>
+          {onBack && (
+            <button type="button" onClick={onBack} className="btn btn-secondary">
+              <ArrowLeft size={14} /> Back to Storefront
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="portal-shell">
@@ -305,27 +408,27 @@ export default function TheaterManagerPortal({ onBack }) {
             <Building2 size={12} /> Role 2 • Theater Manager
           </span>
           <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--foreground)' }}>
-            {cinema?.name || 'Trio Cinemas Hyderabad'}
+            {theaterName}
           </div>
-          <div style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>
-            {cinema?.city || 'Hyderabad'} &bull; Assigned Scope Only
+          <div style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            {theaterCity && <><MapPin size={11} /> {theaterCity} •</>} Assigned Scope Only
           </div>
         </div>
 
-        {isAdmin && (
+        {isAdmin && allTheaters.length > 0 && (
           <div style={{ padding: '0 0.5rem' }}>
             <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted-foreground)', display: 'block', marginBottom: '0.3rem' }}>
               Inspect Theater Node
             </label>
             <select
-              value={selectedCinemaId}
+              value={selectedCinemaId || ''}
               onChange={(e) => setSelectedCinemaId(Number(e.target.value))}
               className="select-field"
               style={{ padding: '0.45rem 0.6rem', fontSize: '0.78rem' }}
             >
-              {FLAGSHIP_THEATERS.slice(0, 4).map((t) => (
+              {allTheaters.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {t.name} ({t.city})
                 </option>
               ))}
             </select>
@@ -412,10 +515,10 @@ export default function TheaterManagerPortal({ onBack }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
             <div>
               <h1 style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--foreground)' }}>
-                {cinema?.name} — {MANAGER_NAV.find((n) => n.id === activePage)?.label}
+                {theaterName} — {MANAGER_NAV.find(n => n.id === activePage)?.label}
               </h1>
               <p style={{ fontSize: '0.84rem', color: 'var(--muted-foreground)', marginTop: '0.15rem' }}>
-                {cinema?.address} &bull; Manager: <strong style={{ color: 'var(--foreground)' }}>{user?.fullName || cinema?.managerName}</strong>
+                {theaterAddress && <>{theaterAddress} • </>}Manager: <strong style={{ color: 'var(--foreground)' }}>{managerDisplayName}</strong>
               </p>
             </div>
 
@@ -433,48 +536,148 @@ export default function TheaterManagerPortal({ onBack }) {
             </div>
           </div>
 
-          {/* 1. DASHBOARD */}
-          {activePage === 'dashboard' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-                <div className="kpi-card">
-                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Configured Screens</span>
-                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700 }}>{screens.length} Screens</div>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>{totalSeats} active layout seats</span>
-                </div>
-                <div className="kpi-card">
-                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Today&apos;s Scheduled Shows</span>
-                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700 }}>{shows.length} Shows</div>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--success)' }}>{assignedMovieIds.length} active titles</span>
-                </div>
-                <div className="kpi-card">
-                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Average Occupancy</span>
-                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--accent-brass-text)' }}>{avgOccupancy}%</div>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>Across all auditoriums</span>
-                </div>
-                <div className="kpi-card">
-                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Box-Office Revenue</span>
-                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--success)' }}>
-                    ₹{totalRevenue.toLocaleString('en-IN')}
-                  </div>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>{bookings.length} recent bookings</span>
-                </div>
-              </div>
-
-              <ScreenHeatMapView theaterId={selectedCinemaId} screens={screens} />
-
-              <AnalyticsDashboard
-                movies={MOVIES_CATALOG.filter((m) => assignedMovieIds.includes(m.id))}
-                shows={shows}
-                bookings={bookings}
-                role="THEATER_MANAGER"
-                cinemaName={cinema?.name}
-              />
+          {/* Loading State */}
+          {loading && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem', gap: '0.75rem', color: 'var(--muted-foreground)' }}>
+              <RefreshCw size={20} className="spin" /> Loading theater data...
             </div>
           )}
 
-          {/* 2. SCREEN MANAGEMENT -> CREATE/EDIT SCREEN -> SCREEN LAYOUT DESIGNER */}
-          {activePage === 'screens' && (
+          {/* 1. DASHBOARD */}
+          {!loading && activePage === 'dashboard' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              {/* KPI Cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+                <div className="kpi-card">
+                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Configured Screens</span>
+                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700 }}>
+                    {screens.length} {screens.length === 1 ? 'Screen' : 'Screens'}
+                  </div>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>
+                    {totalSeats > 0 ? `${totalSeats} active layout seats` : 'No seats configured yet'}
+                  </span>
+                </div>
+                <div className="kpi-card">
+                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Today&apos;s Scheduled Shows</span>
+                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700 }}>
+                    {todayShows.length} {todayShows.length === 1 ? 'Show' : 'Shows'}
+                  </div>
+                  <span style={{ fontSize: '0.76rem', color: shows.length > 0 ? 'var(--success)' : 'var(--muted-foreground)' }}>
+                    {shows.length} total scheduled • {assignedMovieIds.length} titles
+                  </span>
+                </div>
+                <div className="kpi-card">
+                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Average Occupancy</span>
+                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700, color: avgOccupancy > 0 ? 'var(--accent-brass-text)' : 'var(--muted-foreground)' }}>
+                    {avgOccupancy > 0 ? `${avgOccupancy}%` : '—'}
+                  </div>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>
+                    {shows.length > 0 ? 'Across all auditoriums' : 'Schedule shows to track'}
+                  </span>
+                </div>
+                <div className="kpi-card">
+                  <span style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)', fontWeight: 600 }}>Box-Office Revenue</span>
+                  <div className="font-mono" style={{ fontSize: '1.6rem', fontWeight: 700, color: totalRevenue > 0 ? 'var(--success)' : 'var(--muted-foreground)' }}>
+                    {totalRevenue > 0 ? `₹${totalRevenue.toLocaleString('en-IN')}` : '₹0'}
+                  </div>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>
+                    {bookings.length > 0 ? `${bookings.length} bookings` : 'No bookings yet'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick Actions when empty */}
+              {screens.length === 0 && (
+                <div className="surface-card" style={{ padding: '2rem', textAlign: 'center' }}>
+                  <Tv size={40} color="var(--primary)" style={{ marginBottom: '0.75rem' }} />
+                  <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>Get Started — Create Your First Screen</h3>
+                  <p style={{ color: 'var(--muted-foreground)', fontSize: '0.85rem', marginBottom: '1rem', maxWidth: '500px', margin: '0 auto 1rem' }}>
+                    Set up auditoriums with custom screen types, design seat layouts, assign movies, and start scheduling shows.
+                  </p>
+                  <button type="button" onClick={() => setActivePage('screens')} className="btn btn-primary" style={{ padding: '0.6rem 1.2rem' }}>
+                    <Plus size={15} /> Create Screen
+                  </button>
+                </div>
+              )}
+
+              {/* Summary Cards */}
+              {(screens.length > 0 || shows.length > 0) && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
+                  {/* Screens Summary */}
+                  <div className="surface-card" style={{ padding: '1.15rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                      <Tv size={16} color="var(--primary)" />
+                      <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Screens Overview</span>
+                    </div>
+                    {screens.map(s => {
+                      const saved = getScreenLayout(selectedCinemaId, s.id, s.name);
+                      const activeCount = layoutToDatabaseSeats(saved).filter(seat => seat.availability === 'ACTIVE').length;
+                      return (
+                        <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                          <span style={{ fontWeight: 600 }}>{s.name}</span>
+                          <span style={{ color: 'var(--muted-foreground)' }}>{activeCount || s.totalSeats || 0} seats • {s.screenType}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Recent Shows */}
+                  <div className="surface-card" style={{ padding: '1.15rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                      <Calendar size={16} color="var(--primary)" />
+                      <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Recent Scheduled Shows</span>
+                    </div>
+                    {shows.length === 0 ? (
+                      <p style={{ color: 'var(--muted-foreground)', fontSize: '0.82rem' }}>No shows scheduled yet. Go to Shows tab to schedule.</p>
+                    ) : (
+                      shows.slice(0, 5).map(s => (
+                        <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                          <span style={{ fontWeight: 600 }}>{s.movieTitle}</span>
+                          <span style={{ color: 'var(--muted-foreground)' }}>{s.screenName}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Recent Bookings */}
+                  <div className="surface-card" style={{ padding: '1.15rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                      <Activity size={16} color="var(--success)" />
+                      <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Recent Bookings</span>
+                    </div>
+                    {bookings.length === 0 ? (
+                      <p style={{ color: 'var(--muted-foreground)', fontSize: '0.82rem' }}>No bookings recorded yet.</p>
+                    ) : (
+                      bookings.slice(0, 5).map(b => (
+                        <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                          <span style={{ fontWeight: 600 }}>{b.movieTitle || b.bookingReference}</span>
+                          <span className="font-mono" style={{ color: 'var(--success)' }}>₹{Number(b.finalAmount || 0).toFixed(0)}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Heat Map & Analytics (only if data exists) */}
+              {screens.length > 0 && (
+                <ScreenHeatMapView theaterId={selectedCinemaId} screens={screens} />
+              )}
+
+              {shows.length > 0 && bookings.length > 0 && (
+                <AnalyticsDashboard
+                  movies={MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id))}
+                  shows={shows}
+                  bookings={bookings}
+                  role="THEATER_MANAGER"
+                  cinemaName={theaterName}
+                />
+              )}
+            </div>
+          )}
+
+          {/* 2. SCREEN MANAGEMENT */}
+          {!loading && activePage === 'screens' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.25rem', alignItems: 'start' }}>
               <div className="surface-card" style={{ padding: '1.25rem' }}>
                 <h2 style={{ fontSize: '1.05rem', marginBottom: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -484,7 +687,7 @@ export default function TheaterManagerPortal({ onBack }) {
                   <input
                     type="text"
                     required
-                    placeholder="Screen Name (e.g. Screen 4 - Gold Lounge)"
+                    placeholder="Screen Name (e.g. Screen 1 - IMAX Laser)"
                     value={screenForm.name}
                     onChange={(e) => setScreenForm({ ...screenForm, name: e.target.value })}
                     className="input-field"
@@ -498,11 +701,13 @@ export default function TheaterManagerPortal({ onBack }) {
                     <option value="DOLBY_ATMOS">Dolby Atmos</option>
                     <option value="4DX">4DX Dynamic Motion</option>
                     <option value="VIP_GOLD">VIP Gold Recliners</option>
+                    <option value="STANDARD">Standard</option>
                   </select>
                   <input
                     type="number"
                     min={16}
                     max={300}
+                    placeholder="Total Seats"
                     value={screenForm.totalSeats}
                     onChange={(e) => setScreenForm({ ...screenForm, totalSeats: e.target.value })}
                     className="input-field"
@@ -529,64 +734,91 @@ export default function TheaterManagerPortal({ onBack }) {
 
               <div className="surface-card" style={{ padding: '1.25rem' }}>
                 <h2 style={{ fontSize: '1.05rem', marginBottom: '0.9rem' }}>Auditoriums ({screens.length})</h2>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-                  {screens.map((s) => {
-                    const savedLayout = getScreenLayout(selectedCinemaId, s.id, s.name);
-                    const dbSeats = layoutToDatabaseSeats(savedLayout);
-                    const activeSeats = dbSeats.filter((seat) => seat.availability === 'ACTIVE').length;
-                    return (
-                      <div key={s.id} style={{ padding: '1rem', background: 'var(--background)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <span style={{ fontWeight: 700, fontSize: '0.94rem' }}>{s.name}</span>
-                          <span className="badge badge-blue">{s.screenType}</span>
+                {screens.length === 0 ? (
+                  <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--muted-foreground)', fontSize: '0.85rem', border: '1px dashed var(--border)', borderRadius: 'var(--radius-md)' }}>
+                    No screens created yet. Use the form to add your first screen.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                    {screens.map((s) => {
+                      const savedLayout = getScreenLayout(selectedCinemaId, s.id, s.name);
+                      const dbSeats = layoutToDatabaseSeats(savedLayout);
+                      const activeSeats = dbSeats.filter(seat => seat.availability === 'ACTIVE').length;
+                      return (
+                        <div key={s.id} style={{ padding: '1rem', background: 'var(--background)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.94rem' }}>{s.name}</span>
+                            <span className="badge badge-blue">{s.screenType}</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)' }}>
+                            Active Capacity: <strong style={{ color: 'var(--foreground)' }}>{activeSeats || s.totalSeats || 0} seats</strong> • Matrix: {savedLayout.rows.length} rows × {savedLayout.cols} cols
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => openDesignerForScreen(s.id)}
+                              className="btn btn-primary"
+                              style={{ padding: '0.42rem 0.8rem', fontSize: '0.78rem' }}
+                            >
+                              <Grid3X3 size={14} /> Open Layout Designer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingScreenId(s.id);
+                                setScreenForm({ name: s.name, screenType: s.screenType, totalSeats: s.totalSeats });
+                              }}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.42rem 0.8rem', fontSize: '0.78rem' }}
+                            >
+                              <Edit3 size={14} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteScreen(s.id, s.name)}
+                              className="btn btn-ghost"
+                              style={{ padding: '0.42rem 0.8rem', fontSize: '0.78rem', color: '#f87171' }}
+                            >
+                              <Trash2 size={14} /> Delete
+                            </button>
+                          </div>
                         </div>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--muted-foreground)' }}>
-                          Active Capacity: <strong style={{ color: 'var(--foreground)' }}>{activeSeats || s.totalSeats} seats</strong> &bull; Matrix: {savedLayout.rows.length} rows × {savedLayout.cols} cols
-                        </div>
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={() => openDesignerForScreen(s.id)}
-                            className="btn btn-primary"
-                            style={{ padding: '0.42rem 0.8rem', fontSize: '0.78rem' }}
-                          >
-                            <Grid3X3 size={14} /> Open Screen Layout Designer
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingScreenId(s.id);
-                              setScreenForm({ name: s.name, screenType: s.screenType, totalSeats: s.totalSeats });
-                            }}
-                            className="btn btn-secondary"
-                            style={{ padding: '0.42rem 0.8rem', fontSize: '0.78rem' }}
-                          >
-                            <Edit3 size={14} /> Edit Screen
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* 3. SCREEN LAYOUT DESIGNER */}
-          {activePage === 'layout-designer' && (
-            <ScreenLayoutDesigner
-              theaterId={selectedCinemaId}
-              theaterName={cinema?.name}
-              screens={screens}
-              initialScreenId={designerScreenId}
-              onLayoutSaved={handleLayoutSaved}
-            />
+          {!loading && activePage === 'layout-designer' && (
+            screens.length === 0 ? (
+              <div className="surface-card" style={{ padding: '2rem', textAlign: 'center' }}>
+                <Grid3X3 size={40} color="var(--muted-foreground)" style={{ marginBottom: '0.75rem' }} />
+                <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>No Screens Available</h3>
+                <p style={{ color: 'var(--muted-foreground)', fontSize: '0.85rem', marginBottom: '1rem' }}>
+                  Create a screen first from the Screen Management tab to design its layout.
+                </p>
+                <button type="button" onClick={() => setActivePage('screens')} className="btn btn-primary">
+                  <Plus size={15} /> Go to Screen Management
+                </button>
+              </div>
+            ) : (
+              <ScreenLayoutDesigner
+                theaterId={selectedCinemaId}
+                theaterName={theaterName}
+                screens={screens}
+                initialScreenId={designerScreenId || screens[0]?.id}
+                onLayoutSaved={handleLayoutSaved}
+              />
+            )
           )}
 
           {/* 4. MOVIES */}
-          {activePage === 'movies' && (
+          {!loading && activePage === 'movies' && (
             <div className="surface-card" style={{ padding: '1.25rem' }}>
-              <h2 style={{ fontSize: '1.1rem', marginBottom: '0.35rem' }}>Assign Movies to {cinema?.name}</h2>
+              <h2 style={{ fontSize: '1.1rem', marginBottom: '0.35rem' }}>Assign Movies to {theaterName}</h2>
               <p style={{ fontSize: '0.82rem', color: 'var(--muted-foreground)', marginBottom: '1rem' }}>
                 Toggle active catalog titles licensed for screening at this multiplex.
               </p>
@@ -609,7 +841,7 @@ export default function TheaterManagerPortal({ onBack }) {
                     >
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 700, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title}</div>
-                        <div style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>{m.language} &bull; {m.durationMins}m</div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)' }}>{m.language} • {m.durationMins}m</div>
                       </div>
                       <button
                         type="button"
@@ -627,7 +859,7 @@ export default function TheaterManagerPortal({ onBack }) {
           )}
 
           {/* 5. SEAT PRICING */}
-          {activePage === 'seats' && (
+          {!loading && activePage === 'seats' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '1.25rem', alignItems: 'start' }}>
               <div className="surface-card" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
                 <h2 style={{ fontSize: '1.05rem' }}>Seat Tier Pricing Configurator</h2>
@@ -667,129 +899,187 @@ export default function TheaterManagerPortal({ onBack }) {
           )}
 
           {/* 6. SHOWS */}
-          {activePage === 'shows' && (
+          {!loading && activePage === 'shows' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              <form
-                onSubmit={handleScheduleShow}
-                className="surface-card"
-                style={{ padding: '1.15rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', alignItems: 'end' }}
-              >
-                <div>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Movie</label>
-                  <select value={newShow.movieId} onChange={(e) => setNewShow({ ...newShow, movieId: Number(e.target.value) })} className="select-field">
-                    {MOVIES_CATALOG.filter((m) => assignedMovieIds.includes(m.id)).map((m) => (
-                      <option key={m.id} value={m.id}>{m.title}</option>
-                    ))}
-                  </select>
+              {/* Schedule Form */}
+              {screens.length === 0 ? (
+                <div className="surface-card" style={{ padding: '1.5rem', textAlign: 'center' }}>
+                  <Tv size={32} color="var(--muted-foreground)" style={{ marginBottom: '0.5rem' }} />
+                  <p style={{ color: 'var(--muted-foreground)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+                    Create screens first before scheduling shows.
+                  </p>
+                  <button type="button" onClick={() => setActivePage('screens')} className="btn btn-primary" style={{ fontSize: '0.82rem' }}>
+                    <Plus size={14} /> Create Screen
+                  </button>
                 </div>
-                <div>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Auditorium</label>
-                  <select value={newShow.screenId} onChange={(e) => setNewShow({ ...newShow, screenId: Number(e.target.value) })} className="select-field">
-                    {screens.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Showtime</label>
-                  <input type="datetime-local" value={newShow.startTime} onChange={(e) => setNewShow({ ...newShow, startTime: e.target.value })} className="input-field" />
-                </div>
-                <button type="submit" className="btn btn-primary" style={{ height: '39px' }}>
-                  <Plus size={15} /> Schedule Show
-                </button>
-              </form>
-
-              <div className="surface-card" style={{ padding: '1.15rem' }}>
-                <div className="table-scroll">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Movie</th>
-                        <th>Auditorium</th>
-                        <th>Showtime</th>
-                        <th>Tier Pricing (VIP / Prime / Classic)</th>
-                        <th>Occupancy</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shows.map((s) => (
-                        <tr key={s.id}>
-                          <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s.movieTitle}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                              <Tv size={14} color="var(--primary)" style={{ flexShrink: 0 }} />
-                              <span>{s.screenName}</span>
-                            </span>
-                          </td>
-                          <td className="font-mono" style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
-                            {new Date(s.startTime).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                          </td>
-                          <td className="font-mono" style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                            ₹{s.reclinerPrice || pricing.recliner} / ₹{s.primePrice || pricing.prime} / ₹{s.classicPrice || pricing.classic}
-                          </td>
-                          <td>
-                            <span className={`badge ${(s.occupancyPercent || 80) >= 85 ? 'badge-primary' : 'badge-green'}`}>
-                              {s.occupancyPercent || 80}% Fill
-                            </span>
-                          </td>
-                        </tr>
+              ) : (
+                <form
+                  onSubmit={handleScheduleShow}
+                  className="surface-card"
+                  style={{ padding: '1.15rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', alignItems: 'end' }}
+                >
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Movie</label>
+                    <select value={newShow.movieId} onChange={(e) => setNewShow({ ...newShow, movieId: Number(e.target.value) })} className="select-field">
+                      <option value="">Select Movie...</option>
+                      {MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id)).length > 0
+                        ? MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id)).map(m => (
+                            <option key={m.id} value={m.id}>{m.title}</option>
+                          ))
+                        : MOVIES_CATALOG.map(m => (
+                            <option key={m.id} value={m.id}>{m.title}</option>
+                          ))
+                      }
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Auditorium</label>
+                    <select value={newShow.screenId} onChange={(e) => setNewShow({ ...newShow, screenId: Number(e.target.value) })} className="select-field">
+                      <option value="">Select Screen...</option>
+                      {screens.map(s => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Showtime</label>
+                    <input type="datetime-local" value={newShow.startTime} onChange={(e) => setNewShow({ ...newShow, startTime: e.target.value })} className="input-field" />
+                  </div>
+                  <button type="submit" className="btn btn-primary" style={{ height: '39px' }}>
+                    <Plus size={15} /> Schedule Show
+                  </button>
+                </form>
+              )}
+
+              {/* Shows Table */}
+              <div className="surface-card" style={{ padding: '1.15rem' }}>
+                <h2 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Scheduled Shows ({shows.length})</h2>
+                {shows.length === 0 ? (
+                  <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--muted-foreground)', fontSize: '0.85rem', border: '1px dashed var(--border)', borderRadius: 'var(--radius-md)' }}>
+                    No shows scheduled yet. {screens.length > 0 ? 'Use the form above to schedule a show.' : 'Create screens first.'}
+                  </div>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Movie</th>
+                          <th>Auditorium</th>
+                          <th>Showtime</th>
+                          <th>Tier Pricing (VIP / Prime / Classic)</th>
+                          <th>Occupancy</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shows.map((s) => (
+                          <tr key={s.id}>
+                            <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s.movieTitle}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                                <Tv size={14} color="var(--primary)" style={{ flexShrink: 0 }} />
+                                <span>{s.screenName}</span>
+                              </span>
+                            </td>
+                            <td className="font-mono" style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
+                              {new Date(s.startTime).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </td>
+                            <td className="font-mono" style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                              ₹{s.reclinerPrice || pricing.recliner} / ₹{s.primePrice || pricing.prime} / ₹{s.classicPrice || pricing.classic}
+                            </td>
+                            <td>
+                              <span className={`badge ${(s.occupancyPercent || 0) >= 85 ? 'badge-primary' : (s.occupancyPercent || 0) > 0 ? 'badge-green' : 'badge-blue'}`}>
+                                {(s.occupancyPercent || 0) > 0 ? `${s.occupancyPercent}% Fill` : 'New'}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteShow(s.id, s.movieTitle)}
+                                className="btn btn-ghost"
+                                style={{ padding: '0.3rem 0.5rem', fontSize: '0.74rem', color: '#f87171' }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* 7. REPORTS */}
-          {activePage === 'reports' && (
+          {!loading && activePage === 'reports' && (
             <div className="surface-card" style={{ padding: '1.25rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
                 <h2 style={{ fontSize: '1.1rem' }}>Admissions &amp; Booking Reports ({bookings.length})</h2>
-                <button type="button" onClick={() => showToast(`Exported ${bookings.length} records for ${cinema.name}.`)} className="btn btn-secondary">
+                <button type="button" onClick={() => showToast(`Exported ${bookings.length} records for ${theaterName}.`)} className="btn btn-secondary">
                   <Download size={15} /> Export Theater Report
                 </button>
               </div>
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Booking Ref</th>
-                      <th>Movie</th>
-                      <th>Customer Email</th>
-                      <th>Seats Allocated</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bookings.map((b) => (
-                      <tr key={b.id}>
-                        <td className="font-mono" style={{ color: 'var(--primary-text)', fontWeight: 600 }}>{b.bookingReference}</td>
-                        <td style={{ fontWeight: 600 }}>{b.movieTitle}</td>
-                        <td>{b.userEmail || 'customer@triocinemas.com'}</td>
-                        <td style={{ fontWeight: 700 }}>{b.seatNumbers || 'E4, E5'}</td>
-                        <td className="font-mono" style={{ fontWeight: 700 }}>₹{Number(b.finalAmount || 0).toFixed(2)}</td>
-                        <td><span className="badge badge-green">{b.status}</span></td>
+              {bookings.length === 0 ? (
+                <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--muted-foreground)', fontSize: '0.85rem', border: '1px dashed var(--border)', borderRadius: 'var(--radius-md)' }}>
+                  No booking reports yet. Bookings will appear here as customers book shows at {theaterName}.
+                </div>
+              ) : (
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Booking Ref</th>
+                        <th>Movie</th>
+                        <th>Customer Email</th>
+                        <th>Seats Allocated</th>
+                        <th>Amount</th>
+                        <th>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {bookings.map((b) => (
+                        <tr key={b.id}>
+                          <td className="font-mono" style={{ color: 'var(--primary-text)', fontWeight: 600 }}>{b.bookingReference}</td>
+                          <td style={{ fontWeight: 600 }}>{b.movieTitle}</td>
+                          <td>{b.userEmail || '—'}</td>
+                          <td style={{ fontWeight: 700 }}>{b.seatNumbers || '—'}</td>
+                          <td className="font-mono" style={{ fontWeight: 700 }}>₹{Number(b.finalAmount || 0).toFixed(2)}</td>
+                          <td><span className="badge badge-green">{b.status}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
           {/* 8. ANALYTICS & HEAT MAP */}
-          {activePage === 'revenue' && (
+          {!loading && activePage === 'revenue' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-              <ScreenHeatMapView theaterId={selectedCinemaId} screens={screens} />
-              <AnalyticsDashboard
-                movies={MOVIES_CATALOG.filter((m) => assignedMovieIds.includes(m.id))}
-                shows={shows}
-                bookings={bookings}
-                role="THEATER_MANAGER"
-                cinemaName={cinema?.name}
-              />
+              {screens.length > 0 ? (
+                <ScreenHeatMapView theaterId={selectedCinemaId} screens={screens} />
+              ) : (
+                <div className="surface-card" style={{ padding: '2rem', textAlign: 'center', color: 'var(--muted-foreground)' }}>
+                  <BarChart3 size={40} style={{ marginBottom: '0.5rem' }} />
+                  <p>Create screens and schedule shows to see analytics and heat maps.</p>
+                </div>
+              )}
+              {shows.length > 0 || bookings.length > 0 ? (
+                <AnalyticsDashboard
+                  movies={MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id))}
+                  shows={shows}
+                  bookings={bookings}
+                  role="THEATER_MANAGER"
+                  cinemaName={theaterName}
+                />
+              ) : (
+                <div className="surface-card" style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--muted-foreground)', fontSize: '0.85rem' }}>
+                  Analytics dashboard will populate when shows are scheduled and bookings are made.
+                </div>
+              )}
             </div>
           )}
         </main>

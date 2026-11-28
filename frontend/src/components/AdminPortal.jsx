@@ -20,8 +20,13 @@ import {
   Database,
   ArrowLeft,
   Calendar,
+  Eye,
+  EyeOff,
+  Copy,
+  ExternalLink,
+  Key,
 } from 'lucide-react';
-import { movieApi, showApi, bookingApi, userApi } from '../services/api';
+import { movieApi, showApi, bookingApi, userApi, authApi } from '../services/api';
 import AnalyticsDashboard from './AnalyticsCharts';
 import {
   MOVIES_CATALOG,
@@ -78,7 +83,15 @@ export default function AdminPortal({ onBack }) {
     address: '',
     screensCount: 6,
     formats: 'IMAX Laser, Dolby Atmos',
+    managerName: '',
+    managerEmail: '',
+    managerPassword: 'Manager@123',
   });
+
+  const [showPasswords, setShowPasswords] = useState({});
+  const togglePasswordVisibility = (id) => {
+    setShowPasswords((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const [newShow, setNewShow] = useState({
     movieId: 1,
@@ -120,9 +133,42 @@ export default function AdminPortal({ onBack }) {
 
       if (statsRes.data) setStats(statsRes.data);
       setMovies(moviesRes.data?.length ? moviesRes.data : MOVIES_CATALOG);
-      setTheaters(cinemasRes.data?.length ? cinemasRes.data : FLAGSHIP_THEATERS);
+      let fetchedTheaters = cinemasRes.data?.length ? cinemasRes.data : FLAGSHIP_THEATERS;
+      try {
+        const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+        if (customTheaters.length > 0) {
+          const existingIds = new Set(fetchedTheaters.map((t) => t.id));
+          const newTheaters = customTheaters.filter((t) => !existingIds.has(t.id));
+          fetchedTheaters = [...fetchedTheaters, ...newTheaters];
+        }
+      } catch {
+        // ignore
+      }
+      setTheaters(fetchedTheaters);
       setShows(showsRes.data || []);
-      setUsers(usersRes.data || []);
+      
+      let fetchedUsers = usersRes.data || [];
+      try {
+        const managersRes = await userApi.getManagers();
+        if (managersRes.data?.length) {
+          const existingIds = new Set(fetchedUsers.map((u) => u.id));
+          const newManagers = managersRes.data.filter((m) => !existingIds.has(m.id));
+          fetchedUsers = [...fetchedUsers, ...newManagers];
+        }
+      } catch {
+        // Fallback
+      }
+      try {
+        const customManagers = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
+        if (customManagers.length > 0) {
+          const existingEmails = new Set(fetchedUsers.map((u) => u.email?.toLowerCase()));
+          const extra = customManagers.filter((m) => !existingEmails.has(m.email?.toLowerCase()));
+          fetchedUsers = [...fetchedUsers, ...extra];
+        }
+      } catch {
+        // ignore
+      }
+      setUsers(fetchedUsers);
       setBookings(bookingsRes.data || []);
     } catch {
       setStats({
@@ -132,7 +178,15 @@ export default function AdminPortal({ onBack }) {
         overallOccupancyPercent: 84.6,
       });
       setMovies(MOVIES_CATALOG);
-      setTheaters(FLAGSHIP_THEATERS);
+      let fallbackTheaters = FLAGSHIP_THEATERS;
+      try {
+        const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+        if (customTheaters.length > 0) {
+          const ids = new Set(fallbackTheaters.map((t) => t.id));
+          fallbackTheaters = [...fallbackTheaters, ...customTheaters.filter((t) => !ids.has(t.id))];
+        }
+      } catch {}
+      setTheaters(fallbackTheaters);
       setShows([
         {
           id: 101,
@@ -270,26 +324,153 @@ export default function AdminPortal({ onBack }) {
 
   const handleCreateTheater = async (e) => {
     e.preventDefault();
-    const created = {
-      id: Date.now(),
+    const theaterId = Date.now();
+    const createdTheater = {
+      id: theaterId,
       name: newTheater.name,
       city: newTheater.city,
       address: newTheater.address,
       screensCount: Number(newTheater.screensCount) || 5,
       totalSeats: (Number(newTheater.screensCount) || 5) * 200,
       formats: newTheater.formats.split(',').map((s) => s.trim()).filter(Boolean),
-      managerName: 'Unassigned',
+      managerName: newTheater.managerName || `${newTheater.city} Manager`,
       status: 'ONLINE',
       occupancyAvg: 75,
     };
+
+    let effectiveTheaterId = theaterId;
     try {
-      await showApi.createCinema(created);
+      const res = await showApi.createCinema(createdTheater);
+      if (res?.data?.id) {
+        effectiveTheaterId = res.data.id;
+        createdTheater.id = effectiveTheaterId;
+      }
     } catch {
       // Offline fallback
     }
-    setTheaters((prev) => [...prev, created]);
-    notify(`Theater "${newTheater.name}" onboarded.`);
-    setNewTheater({ name: '', city: 'Hyderabad', address: '', screensCount: 6, formats: 'IMAX Laser, Dolby Atmos' });
+
+    // Provision Manager Credentials
+    const citySlug = (newTheater.city || 'theater').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const mgrEmail = (newTheater.managerEmail?.trim() || `${citySlug}.mgr@triocinemas.com`).toLowerCase();
+    const mgrPassword = newTheater.managerPassword?.trim() || 'Manager@123';
+    const mgrName = newTheater.managerName?.trim() || `${newTheater.name} Manager`;
+
+    const newMgr = {
+      id: Date.now() + 1,
+      email: mgrEmail,
+      name: mgrName,
+      fullName: mgrName,
+      password: mgrPassword,
+      role: 'THEATER_MANAGER',
+      assignedCinemaId: effectiveTheaterId,
+      theaterId: effectiveTheaterId,
+      createdAt: new Date().toISOString(),
+      status: 'ACTIVE',
+    };
+
+    try {
+      const mgrRes = await userApi.createManager({
+        name: mgrName,
+        email: mgrEmail,
+        password: mgrPassword,
+        phone: '+91 98765 43210',
+        theaterId: Number(effectiveTheaterId),
+      });
+      if (mgrRes?.data?.id) {
+        newMgr.id = mgrRes.data.id;
+      }
+    } catch (err) {
+      console.warn('Backend manager provisioning notice:', err?.response?.data || err.message);
+    }
+
+    setTheaters((prev) => {
+      const updated = [...prev, { ...createdTheater, managerName: mgrName }];
+      try {
+        const existing = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+        const filtered = existing.filter((t) => t.id !== createdTheater.id);
+        localStorage.setItem('trio_custom_theaters', JSON.stringify([...filtered, { ...createdTheater, managerName: mgrName }]));
+      } catch {}
+      return updated;
+    });
+
+    setUsers((prev) => {
+      const exists = prev.some((u) => u.email.toLowerCase() === mgrEmail.toLowerCase());
+      let nextUsers;
+      if (exists) {
+        nextUsers = prev.map((u) =>
+          u.email.toLowerCase() === mgrEmail.toLowerCase()
+            ? { ...u, role: 'THEATER_MANAGER', assignedCinemaId: effectiveTheaterId, theaterId: effectiveTheaterId, password: mgrPassword, fullName: mgrName }
+            : u
+        );
+      } else {
+        nextUsers = [...prev, newMgr];
+      }
+      try {
+        const existingMgrs = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
+        const filteredMgrs = existingMgrs.filter((m) => m.email?.toLowerCase() !== mgrEmail.toLowerCase());
+        localStorage.setItem('trio_custom_managers', JSON.stringify([...filteredMgrs, newMgr]));
+      } catch {}
+      return nextUsers;
+    });
+
+    notify(
+      `Multiplex "${createdTheater.name}" registered & Manager "${mgrEmail}" provisioned with password "${mgrPassword}"!`
+    );
+
+    setNewTheater({
+      name: '',
+      city: 'Hyderabad',
+      address: '',
+      screensCount: 6,
+      formats: 'IMAX Laser, Dolby Atmos',
+      managerName: '',
+      managerEmail: '',
+      managerPassword: 'Manager@123',
+    });
+  };
+
+  const handleQuickLoginAsManager = async (mgr) => {
+    const password = mgr.password || 'Manager@123';
+    const assignedId = mgr.assignedCinemaId || mgr.theaterId || null;
+    const matchedTh = theaters.find((t) => Number(t.id) === Number(assignedId));
+    notify(`Authenticating as ${mgr.fullName || mgr.name}...`);
+    try {
+      const res = await authApi.login({ email: mgr.email, password });
+      if (res?.data?.token) {
+        localStorage.setItem('trio_token', res.data.token);
+        const userData = {
+          id: mgr.id,
+          email: mgr.email,
+          fullName: mgr.fullName || mgr.name,
+          phone: mgr.phone || '+91 98765 43210',
+          role: 'THEATER_MANAGER',
+          backendRole: 'ROLE_MANAGER',
+          assignedCinemaId: assignedId,
+          theaterId: assignedId,
+          preferredCity: matchedTh?.city || mgr.preferredCity || '',
+        };
+        localStorage.setItem('trio_user', JSON.stringify(userData));
+        window.location.hash = '#theater-portal';
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // Fallback local switch
+      const userData = {
+        id: mgr.id,
+        email: mgr.email,
+        fullName: mgr.fullName || mgr.name,
+        phone: mgr.phone || '+91 98765 43210',
+        role: 'THEATER_MANAGER',
+        backendRole: 'ROLE_MANAGER',
+        assignedCinemaId: assignedId,
+        theaterId: assignedId,
+        preferredCity: matchedTh?.city || mgr.preferredCity || '',
+      };
+      localStorage.setItem('trio_user', JSON.stringify(userData));
+      window.location.hash = '#theater-portal';
+      window.location.reload();
+    }
   };
 
   const handleCreateShow = async (e) => {
@@ -332,7 +513,20 @@ export default function AdminPortal({ onBack }) {
     } catch {
       // Offline fallback
     }
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, assignedCinemaId: cid, role: cid ? 'THEATER_MANAGER' : u.role } : u)));
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id === userId) {
+          const updated = { ...u, assignedCinemaId: cid, theaterId: cid, role: cid ? 'THEATER_MANAGER' : u.role };
+          try {
+            const existingMgrs = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
+            const filtered = existingMgrs.filter((m) => m.id !== userId && m.email?.toLowerCase() !== u.email?.toLowerCase());
+            localStorage.setItem('trio_custom_managers', JSON.stringify([...filtered, updated]));
+          } catch {}
+          return updated;
+        }
+        return u;
+      })
+    );
     notify('Manager multiplex assignment updated.');
   };
 
@@ -371,7 +565,13 @@ export default function AdminPortal({ onBack }) {
     notify('Eureka Registry & Gateway health probes refreshed.');
   };
 
-  const managersList = users.filter((u) => u.role === 'THEATER_MANAGER');
+  const managersList = users.filter(
+    (u) =>
+      u.role === 'THEATER_MANAGER' ||
+      u.role === 'ROLE_MANAGER' ||
+      u.role === 'MANAGER' ||
+      (u.role && u.role.includes('MANAGE'))
+  );
 
   return (
     <div className="portal-shell">
@@ -658,8 +858,41 @@ export default function AdminPortal({ onBack }) {
                     onChange={(e) => setNewTheater({ ...newTheater, formats: e.target.value })}
                     className="input-field"
                   />
+                  <div style={{ marginTop: '0.2rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <UserCog size={15} /> Theater Manager Credentials (Database Provisioning)
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      <input
+                        type="text"
+                        placeholder="Manager Name (e.g. Ramesh Babu)"
+                        value={newTheater.managerName}
+                        onChange={(e) => setNewTheater({ ...newTheater, managerName: e.target.value })}
+                        className="input-field"
+                      />
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                        <input
+                          type="email"
+                          placeholder="Manager Email / Login ID"
+                          value={newTheater.managerEmail}
+                          onChange={(e) => setNewTheater({ ...newTheater, managerEmail: e.target.value })}
+                          className="input-field"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Password (e.g. Manager@123)"
+                          value={newTheater.managerPassword}
+                          onChange={(e) => setNewTheater({ ...newTheater, managerPassword: e.target.value })}
+                          className="input-field"
+                        />
+                      </div>
+                      <p style={{ fontSize: '0.74rem', color: 'var(--muted-foreground)', margin: 0 }}>
+                        Auto-provisions credentials into backend DB. Reflects immediately in the Managers tab for login.
+                      </p>
+                    </div>
+                  </div>
                   <button type="submit" className="btn btn-primary">
-                    <Plus size={15} /> Register Multiplex
+                    <Plus size={15} /> Register Multiplex &amp; Provision Manager
                   </button>
                 </form>
               </div>
@@ -692,6 +925,9 @@ export default function AdminPortal({ onBack }) {
                         <div style={{ fontSize: '0.76rem', color: 'var(--muted-foreground)', marginTop: '0.2rem' }}>
                           {t.address}
                         </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--primary)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <UserCog size={13} /> Manager: <strong>{t.managerName || 'Assigned via Managers Tab'}</strong>
+                        </div>
                       </div>
                       <span className="badge badge-green">{t.status || 'ONLINE'}</span>
                     </div>
@@ -704,50 +940,118 @@ export default function AdminPortal({ onBack }) {
           {/* PAGE 5: MANAGERS */}
           {activePage === 'managers' && (
             <div className="surface-card" style={{ padding: '1.25rem' }}>
-              <h2 style={{ fontSize: '1.1rem', marginBottom: '0.35rem' }}>
-                Theater Manager Assignments ({managersList.length})
-              </h2>
-              <p style={{ fontSize: '0.82rem', color: 'var(--muted-foreground)', marginBottom: '1rem' }}>
-                Each theater manager is scoped strictly to their assigned multiplex node for screens, pricing, shows, and revenue reports.
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+                <div>
+                  <h2 style={{ fontSize: '1.1rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <UserCog size={18} color="var(--primary)" /> Theater Manager Assignments &amp; Credentials ({managersList.length})
+                  </h2>
+                  <p style={{ fontSize: '0.82rem', color: 'var(--muted-foreground)' }}>
+                    Each multiplex has its dedicated manager credentials stored in the backend database. Managers can log in directly at the Sign In modal to access their assigned multiplex console.
+                  </p>
+                </div>
+              </div>
 
               <div className="table-scroll">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Manager</th>
-                      <th>Email</th>
+                      <th>Manager Name</th>
+                      <th>Login Username / Email</th>
+                      <th>Password</th>
                       <th>Assigned Multiplex</th>
-                      <th>Joined</th>
-                      <th>Access</th>
+                      <th>Access Role</th>
+                      <th>Quick Login</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {managersList.map((mgr) => (
-                      <tr key={mgr.id}>
-                        <td style={{ fontWeight: 700 }}>{mgr.fullName}</td>
-                        <td style={{ color: 'var(--muted-foreground)' }}>{mgr.email}</td>
-                        <td>
-                          <select
-                            value={mgr.assignedCinemaId || ''}
-                            onChange={(e) => handleAssignManager(mgr.id, e.target.value)}
-                            className="select-field"
-                            style={{ width: 'auto', minWidth: '220px', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
-                          >
-                            <option value="">Unassigned</option>
-                            {theaters.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.name} ({t.city})
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td style={{ fontSize: '0.8rem', color: 'var(--muted-foreground)' }}>{formatDateTime(mgr.createdAt)}</td>
-                        <td>
-                          <span className="badge badge-gold">THEATER_MANAGER</span>
-                        </td>
-                      </tr>
-                    ))}
+                    {managersList.map((mgr) => {
+                      const displayPassword = mgr.password || 'Manager@123';
+                      const isPwdVisible = showPasswords[mgr.id];
+
+                      return (
+                        <tr key={mgr.id}>
+                          <td style={{ fontWeight: 700 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(197, 160, 89, 0.15)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 700 }}>
+                                {(mgr.fullName || mgr.name || 'M')[0].toUpperCase()}
+                              </div>
+                              {mgr.fullName || mgr.name}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <span style={{ fontFamily: 'monospace', color: 'var(--foreground)', fontSize: '0.84rem' }}>{mgr.email}</span>
+                              <button
+                                type="button"
+                                title="Copy Email"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(mgr.email);
+                                  notify(`Copied username "${mgr.email}"`);
+                                }}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: '2px' }}
+                              >
+                                <Copy size={13} />
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <span style={{ fontFamily: 'monospace', fontSize: '0.84rem', color: isPwdVisible ? 'var(--primary)' : 'var(--muted-foreground)', background: 'var(--background)', padding: '0.2rem 0.45rem', borderRadius: '4px', border: '1px solid var(--border)' }}>
+                                {isPwdVisible ? displayPassword : '••••••••••••'}
+                              </span>
+                              <button
+                                type="button"
+                                title={isPwdVisible ? 'Hide Password' : 'Show Password'}
+                                onClick={() => togglePasswordVisibility(mgr.id)}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: '2px' }}
+                              >
+                                {isPwdVisible ? <EyeOff size={14} /> : <Eye size={14} />}
+                              </button>
+                              <button
+                                type="button"
+                                title="Copy Password"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(displayPassword);
+                                  notify(`Copied password for "${mgr.email}"`);
+                                }}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: '2px' }}
+                              >
+                                <Copy size={13} />
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <select
+                              value={mgr.assignedCinemaId || mgr.theaterId || ''}
+                              onChange={(e) => handleAssignManager(mgr.id, e.target.value)}
+                              className="select-field"
+                              style={{ width: 'auto', minWidth: '220px', padding: '0.35rem 0.6rem', fontSize: '0.82rem' }}
+                            >
+                              <option value="">Unassigned</option>
+                              {theaters.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name} ({t.city})
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <span className="badge badge-gold">THEATER_MANAGER</span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => handleQuickLoginAsManager(mgr)}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.3rem 0.65rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                              title="Sign in with this manager's credentials and open the Manager Portal"
+                            >
+                              <ExternalLink size={13} /> Open Portal
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

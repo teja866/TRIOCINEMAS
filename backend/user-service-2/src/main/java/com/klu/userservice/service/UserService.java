@@ -24,5 +24,7 @@ public interface UserService {
 
     UserResponse updateUser(Long id, UpdateUserRequest request);
 
+    UserResponse assignTheater(Long id, Long theaterId);
+
     void deleteUser(Long id);
 }

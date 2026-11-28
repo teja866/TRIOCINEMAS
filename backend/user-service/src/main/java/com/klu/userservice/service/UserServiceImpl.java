@@ -80,7 +80,7 @@ public class UserServiceImpl implements UserService {
         String normalizedRole = Role.normalizeRole(user.getRole());
         String token = jwtService.generateToken(user.getId(), user.getEmail(), normalizedRole);
 
-        return new LoginResponse(token, user.getId(), user.getName(), user.getEmail(), normalizedRole, user.getPhone());
+        return new LoginResponse(token, user.getId(), user.getName(), user.getEmail(), normalizedRole, user.getPhone(), user.getTheaterId());
     }
 
     @Override
@@ -166,6 +166,19 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
         userRepository.delete(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse assignTheater(Long id, Long theaterId) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+        user.setTheaterId(theaterId);
+        if (theaterId != null) {
+            user.setRole(Role.MANAGER);
+        }
+        User updated = userRepository.save(user);
+        return mapToResponse(updated);
     }
 
     private UserResponse mapToResponse(User user) {
