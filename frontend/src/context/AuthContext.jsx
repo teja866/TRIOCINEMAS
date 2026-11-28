@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authApi } from '../services/api';
+import { FLAGSHIP_THEATERS } from '../data/catalog';
 
 const AuthContext = createContext(null);
 
@@ -27,13 +28,39 @@ const normalizeUser = (data) => {
     }
   }
 
-  // Derive preferred city from assigned theater if possible
-  let preferredCity = data.preferredCity;
-  if (!preferredCity && assignedCinemaId && typeof window !== 'undefined') {
+  let theaterName = data.theaterName || null;
+  let theaterCity = data.theaterCity || null;
+  let theaterAddress = data.theaterAddress || null;
+
+  // Look up theater from custom theaters or catalog
+  if (assignedCinemaId && typeof window !== 'undefined') {
     try {
       const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
-      const matchedTh = customTheaters.find((t) => Number(t.id) === Number(assignedCinemaId));
-      if (matchedTh?.city) preferredCity = matchedTh.city;
+      const allTheaters = [...customTheaters, ...FLAGSHIP_THEATERS];
+      const matchedTh = allTheaters.find((t) => Number(t.id) === Number(assignedCinemaId));
+      if (matchedTh) {
+        if (!theaterName) theaterName = matchedTh.name;
+        if (!theaterCity) theaterCity = matchedTh.city;
+        if (!theaterAddress) theaterAddress = matchedTh.address;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // Also check custom managers
+  if (typeof window !== 'undefined') {
+    try {
+      const customManagers = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
+      const matched = customManagers.find((m) => m.email?.toLowerCase() === data.email?.toLowerCase());
+      if (matched) {
+        if (!theaterName && matched.theaterName) theaterName = matched.theaterName;
+        if (!theaterCity && matched.theaterCity) theaterCity = matched.theaterCity;
+        if (!theaterAddress && matched.theaterAddress) theaterAddress = matched.theaterAddress;
+        if (!assignedCinemaId && (matched.assignedCinemaId || matched.theaterId)) {
+          assignedCinemaId = matched.assignedCinemaId || matched.theaterId;
+        }
+      }
     } catch {
       // ignore
     }
@@ -44,12 +71,15 @@ const normalizeUser = (data) => {
     email: data.email,
     fullName: data.fullName || data.name || 'Trio Member',
     phone: data.phone || '+91 98765 43210',
-    preferredCity: preferredCity || localStorage.getItem('trio_city') || 'Hyderabad',
+    preferredCity: theaterCity || data.preferredCity || localStorage.getItem('trio_city') || '',
     membershipPlan: clientRole === 'CUSTOMER' ? (data.membershipPlan || 'Trio Premiere Member') : 'Enterprise Staff',
     role: clientRole,
     backendRole: data.role,
     assignedCinemaId,
     theaterId: assignedCinemaId,
+    theaterName,
+    theaterCity,
+    theaterAddress,
   };
 };
 

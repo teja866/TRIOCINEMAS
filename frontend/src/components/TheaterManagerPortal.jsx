@@ -145,21 +145,35 @@ export default function TheaterManagerPortal({ onBack }) {
       .then(([cinData, scrData, shwData, bkgData, theatersData]) => {
         // Resolve cinema information
         let resolvedCinema = cinData;
-        if (!resolvedCinema) {
+        if (!resolvedCinema && selectedCinemaId) {
           try {
             const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
             resolvedCinema = customTheaters.find((t) => Number(t.id) === Number(selectedCinemaId));
           } catch {}
         }
-        if (!resolvedCinema) {
+        if (!resolvedCinema && user?.theaterName) {
+          try {
+            const customTheaters = JSON.parse(localStorage.getItem('trio_custom_theaters') || '[]');
+            resolvedCinema = customTheaters.find((t) => t.name?.toLowerCase() === user.theaterName?.toLowerCase());
+          } catch {}
+          if (!resolvedCinema) {
+            resolvedCinema = {
+              id: selectedCinemaId || Date.now(),
+              name: user.theaterName,
+              city: user.theaterCity || user.preferredCity || '',
+              address: user.theaterAddress || `${user.theaterCity || user.preferredCity || ''} Multiplex`,
+            };
+          }
+        }
+        if (!resolvedCinema && selectedCinemaId) {
           resolvedCinema = FLAGSHIP_THEATERS.find((t) => Number(t.id) === Number(selectedCinemaId));
         }
-        if (!resolvedCinema && user?.preferredCity) {
+        if (!resolvedCinema) {
           resolvedCinema = {
-            id: selectedCinemaId,
-            name: `Trio Cinemas ${user.preferredCity}`,
-            city: user.preferredCity,
-            address: `${user.preferredCity} Multiplex Location`,
+            id: selectedCinemaId || 1,
+            name: user?.theaterName || (user?.preferredCity ? `${user.preferredCity} Cinema` : 'Cinema Multiplex'),
+            city: user?.theaterCity || user?.preferredCity || '',
+            address: user?.theaterAddress || (user?.preferredCity ? `${user.preferredCity} Location` : 'Multiplex Location'),
           };
         }
         setCinema(resolvedCinema);
@@ -230,9 +244,9 @@ export default function TheaterManagerPortal({ onBack }) {
   }, [shows]);
 
   // ── Derived display info ──
-  const theaterName = cinema?.name || (selectedCinemaId ? `Theater #${selectedCinemaId}` : 'No Theater Assigned');
-  const theaterCity = cinema?.city || '';
-  const theaterAddress = cinema?.address || '';
+  const theaterName = cinema?.name || user?.theaterName || (selectedCinemaId ? `Theater #${selectedCinemaId}` : 'Theater');
+  const theaterCity = cinema?.city || user?.theaterCity || user?.preferredCity || '';
+  const theaterAddress = cinema?.address || user?.theaterAddress || '';
   const managerDisplayName = user?.fullName || 'Manager';
 
   // ── Handlers ──

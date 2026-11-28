@@ -364,6 +364,10 @@ export default function AdminPortal({ onBack }) {
       role: 'THEATER_MANAGER',
       assignedCinemaId: effectiveTheaterId,
       theaterId: effectiveTheaterId,
+      theaterName: createdTheater.name,
+      cinemaName: createdTheater.name,
+      theaterCity: createdTheater.city,
+      theaterAddress: createdTheater.address,
       createdAt: new Date().toISOString(),
       status: 'ACTIVE',
     };
@@ -399,7 +403,18 @@ export default function AdminPortal({ onBack }) {
       if (exists) {
         nextUsers = prev.map((u) =>
           u.email.toLowerCase() === mgrEmail.toLowerCase()
-            ? { ...u, role: 'THEATER_MANAGER', assignedCinemaId: effectiveTheaterId, theaterId: effectiveTheaterId, password: mgrPassword, fullName: mgrName }
+            ? {
+                ...u,
+                role: 'THEATER_MANAGER',
+                assignedCinemaId: effectiveTheaterId,
+                theaterId: effectiveTheaterId,
+                theaterName: createdTheater.name,
+                cinemaName: createdTheater.name,
+                theaterCity: createdTheater.city,
+                theaterAddress: createdTheater.address,
+                password: mgrPassword,
+                fullName: mgrName,
+              }
             : u
         );
       } else {
@@ -433,6 +448,10 @@ export default function AdminPortal({ onBack }) {
     const password = mgr.password || 'Manager@123';
     const assignedId = mgr.assignedCinemaId || mgr.theaterId || null;
     const matchedTh = theaters.find((t) => Number(t.id) === Number(assignedId));
+    const thName = matchedTh?.name || mgr.theaterName || mgr.cinemaName || '';
+    const thCity = matchedTh?.city || mgr.theaterCity || mgr.preferredCity || '';
+    const thAddress = matchedTh?.address || mgr.theaterAddress || '';
+
     notify(`Authenticating as ${mgr.fullName || mgr.name}...`);
     try {
       const res = await authApi.login({ email: mgr.email, password });
@@ -447,7 +466,11 @@ export default function AdminPortal({ onBack }) {
           backendRole: 'ROLE_MANAGER',
           assignedCinemaId: assignedId,
           theaterId: assignedId,
-          preferredCity: matchedTh?.city || mgr.preferredCity || '',
+          theaterName: thName,
+          cinemaName: thName,
+          theaterCity: thCity,
+          theaterAddress: thAddress,
+          preferredCity: thCity,
         };
         localStorage.setItem('trio_user', JSON.stringify(userData));
         window.location.hash = '#theater-portal';
@@ -465,7 +488,11 @@ export default function AdminPortal({ onBack }) {
         backendRole: 'ROLE_MANAGER',
         assignedCinemaId: assignedId,
         theaterId: assignedId,
-        preferredCity: matchedTh?.city || mgr.preferredCity || '',
+        theaterName: thName,
+        cinemaName: thName,
+        theaterCity: thCity,
+        theaterAddress: thAddress,
+        preferredCity: thCity,
       };
       localStorage.setItem('trio_user', JSON.stringify(userData));
       window.location.hash = '#theater-portal';
@@ -508,6 +535,7 @@ export default function AdminPortal({ onBack }) {
 
   const handleAssignManager = async (userId, cinemaId) => {
     const cid = cinemaId ? Number(cinemaId) : null;
+    const matchedTh = theaters.find((t) => Number(t.id) === Number(cid));
     try {
       await userApi.assignCinema(userId, cid);
     } catch {
@@ -516,7 +544,16 @@ export default function AdminPortal({ onBack }) {
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id === userId) {
-          const updated = { ...u, assignedCinemaId: cid, theaterId: cid, role: cid ? 'THEATER_MANAGER' : u.role };
+          const updated = {
+            ...u,
+            assignedCinemaId: cid,
+            theaterId: cid,
+            theaterName: matchedTh?.name || u.theaterName || '',
+            cinemaName: matchedTh?.name || u.cinemaName || '',
+            theaterCity: matchedTh?.city || u.theaterCity || '',
+            theaterAddress: matchedTh?.address || u.theaterAddress || '',
+            role: cid ? 'THEATER_MANAGER' : u.role,
+          };
           try {
             const existingMgrs = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
             const filtered = existingMgrs.filter((m) => m.id !== userId && m.email?.toLowerCase() !== u.email?.toLowerCase());
