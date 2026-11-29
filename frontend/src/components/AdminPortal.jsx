@@ -283,7 +283,7 @@ export default function AdminPortal({ onBack }) {
 
   const handleCreateMovie = async (e) => {
     e.preventDefault();
-    const created = {
+    let created = {
       ...newMovie,
       id: Date.now(),
       posterUrl: newMovie.posterUrl || FALLBACK_POSTER,
@@ -291,12 +291,19 @@ export default function AdminPortal({ onBack }) {
       audienceRating: '90% Likes',
     };
     try {
-      await movieApi.createMovie(newMovie);
+      const res = await movieApi.createMovie(newMovie);
+      if (res.data) {
+        created = res.data;
+      }
+      notify(`Movie "${newMovie.title}" successfully saved in database.`);
     } catch {
-      // Fallback local add when backend offline
+      notify(`Movie "${newMovie.title}" added to local catalog.`);
     }
     setMovies((prev) => [created, ...prev]);
-    notify(`Movie "${newMovie.title}" added to Trio catalog.`);
+    // Refresh backend movies
+    movieApi.getMovies().then((r) => {
+      if (Array.isArray(r.data) && r.data.length > 0) setMovies(r.data);
+    }).catch(() => {});
     setNewMovie({
       title: '',
       synopsis: '',
@@ -504,8 +511,10 @@ export default function AdminPortal({ onBack }) {
     e.preventDefault();
     const matchedMovie = movies.find((m) => Number(m.id) === Number(newShow.movieId));
     const matchedCinema = theaters.find((t) => Number(t.id) === Number(newShow.cinemaId));
-    const created = {
+    let created = {
       id: Date.now(),
+      movieId: Number(newShow.movieId),
+      theaterId: Number(newShow.cinemaId),
       movieTitle: matchedMovie?.title || 'Selected Feature',
       cinemaName: matchedCinema?.name || 'Trio Cinemas Hyderabad',
       screenName: newShow.screenName,
@@ -515,12 +524,22 @@ export default function AdminPortal({ onBack }) {
       startTime: newShow.startTime,
     };
     try {
-      await showApi.createShow(newShow);
+      const res = await showApi.createShow({
+        movieId: Number(newShow.movieId),
+        theaterId: Number(newShow.cinemaId),
+        screenNumber: 1,
+        startTime: newShow.startTime,
+        ticketPrice: 250,
+        availableSeats: 40,
+      });
+      if (res?.data?.id) {
+        created = { ...created, ...res.data };
+      }
+      notify(`Show scheduled for ${created.movieTitle} in PostgreSQL database.`);
     } catch {
-      // Offline fallback
+      notify(`Show scheduled for ${created.movieTitle} at ${created.cinemaName}.`);
     }
-    setShows((prev) => [created, ...prev]);
-    notify(`Show scheduled for ${created.movieTitle} at ${created.cinemaName}.`);
+    setShows((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
   };
 
   const handleRoleChange = async (userId, role) => {

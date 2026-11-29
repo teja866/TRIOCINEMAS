@@ -1,0 +1,11 @@
+project_name        = "trio"
+postgres_user       = "postgres"
+postgres_password   = "Kl-2401110"
+postgres_db         = "triocinemas"
+postgres_port       = 5433
+gateway_port        = 8000
+eureka_port         = 8761
+user_service_port   = 8001
+movie_service_port  = 8002
+theater_service_port = 8003
+booking_service_port = 8004

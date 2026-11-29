@@ -15,12 +15,14 @@ import {
   Trash2,
   Armchair,
   ShoppingBag,
+  Eye,
 } from 'lucide-react';
 import { showApi, bookingApi } from '../services/api';
 import {
   SEAT_CATEGORIES,
   getCustomerShowMatrix,
 } from '../data/screenLayoutStore';
+import Seat3DPreviewModal from './Seat3DPreviewModal';
 
 export default function SeatSelectionModal({ show, movie, onClose, onHoldSuccess }) {
   const [matrix, setMatrix] = useState(() => getCustomerShowMatrix(show));
@@ -29,6 +31,7 @@ export default function SeatSelectionModal({ show, movie, onClose, onHoldSuccess
   const [holding, setHolding] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [quickPickCount, setQuickPickCount] = useState(2);
+  const [previewSeat, setPreviewSeat] = useState(null);
 
   const fetchSeats = () => {
     if (!show) return;
@@ -306,7 +309,36 @@ export default function SeatSelectionModal({ show, movie, onClose, onHoldSuccess
             <span>Auditorium Seat Map</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', fontSize: 'var(--text-xs)', color: 'var(--muted-foreground)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', fontSize: 'var(--text-xs)', color: 'var(--muted-foreground)', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const target =
+                  selectedSeats[0] ||
+                  allSeats.find((s) => s.seatRow === 'E' && Number(s.seatNumber) === 8) ||
+                  allSeats[0];
+                setPreviewSeat(target);
+              }}
+              className="btn btn-secondary button-xsm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                backgroundColor: 'rgba(184, 141, 94, 0.16)',
+                border: '1px solid #b88d5e',
+                color: '#d4c4a1',
+                fontWeight: 700,
+                fontSize: '0.74rem',
+                padding: '4px 10px',
+                borderRadius: '6px',
+                boxShadow: '0 0 10px rgba(184, 141, 94, 0.25)',
+                cursor: 'pointer',
+              }}
+              title="Experience a realistic 3D view from this seat looking at the screen"
+            >
+              <Eye size={13} color="#10b981" />
+              <span>3D Seat POV {selectedSeats.length > 0 ? `(${selectedSeats[0].seatRow}${selectedSeats[0].seatNumber})` : 'Preview'}</span>
+            </button>
             <span style={{ color: 'var(--success)' }}>● {availableCount} Free</span>
             <span style={{ color: 'var(--accent-brass-text)' }}>★ {vipAvailableCount} VIP Free</span>
             <span style={{ color: 'var(--seat-held-text)' }}>⏱ {reservedCount} Held</span>
@@ -581,6 +613,14 @@ export default function SeatSelectionModal({ show, movie, onClose, onHoldSuccess
                       {s.seatRow}{s.seatNumber} &bull; ₹{s.price}
                       <button
                         type="button"
+                        onClick={() => setPreviewSeat(s)}
+                        title="View 3D Sightline from this seat"
+                        style={{ background: 'none', border: 'none', color: '#10b981', cursor: 'pointer', padding: 0, marginLeft: 2 }}
+                      >
+                        <Eye size={12} />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleSeatClick(s)}
                         style={{ background: 'none', border: 'none', color: '#6ee7b7', cursor: 'pointer', padding: 0, marginLeft: 2 }}
                       >
@@ -589,6 +629,30 @@ export default function SeatSelectionModal({ show, movie, onClose, onHoldSuccess
                     </span>
                   ))}
                 </div>
+              )}
+
+              {selectedSeats.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewSeat(selectedSeats[0])}
+                  className="btn btn-secondary button-xsm"
+                  style={{
+                    width: '100%',
+                    marginTop: '0.65rem',
+                    padding: '6px 10px',
+                    fontSize: '0.74rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    borderColor: 'rgba(16, 185, 129, 0.4)',
+                    color: '#6ee7b7',
+                    background: 'rgba(16, 185, 129, 0.08)',
+                  }}
+                >
+                  <Eye size={13} />
+                  <span>Inspect Sightline from Seat {selectedSeats[0].seatRow}{selectedSeats[0].seatNumber}</span>
+                </button>
               )}
             </div>
 
@@ -624,6 +688,24 @@ export default function SeatSelectionModal({ show, movie, onClose, onHoldSuccess
           </div>
         </div>
       </div>
+
+      {/* 3D SEAT POV / SIGHTLINE SIMULATOR MODAL */}
+      {previewSeat && (
+        <Seat3DPreviewModal
+          show={show}
+          movie={movie}
+          seat={previewSeat}
+          allSeats={allSeats}
+          matrix={matrix}
+          onClose={() => setPreviewSeat(null)}
+          onSelectSeat={(targetSeat) => {
+            setPreviewSeat(targetSeat);
+            if (!selectedSeatIds.includes(targetSeat.seatId) && targetSeat.status === 'AVAILABLE') {
+              setSelectedSeatIds((prev) => [...prev, targetSeat.seatId]);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

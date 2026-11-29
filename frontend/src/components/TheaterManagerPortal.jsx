@@ -24,7 +24,7 @@ import {
   BarChart3,
   Activity,
 } from 'lucide-react';
-import { showApi, bookingApi } from '../services/api';
+import { showApi, bookingApi, movieApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AnalyticsDashboard from './AnalyticsCharts';
 import ScreenLayoutDesigner from './ScreenLayoutDesigner';
@@ -49,14 +49,14 @@ export default function TheaterManagerPortal({ onBack }) {
 
   // Resolve theater ID from user, or fallback to stored manager profile
   const getInitialTheaterId = () => {
-    if (user?.assignedCinemaId) return user.assignedCinemaId;
-    if (user?.theaterId) return user.theaterId;
+    if (user?.assignedCinemaId) return Number(user.assignedCinemaId);
+    if (user?.theaterId) return Number(user.theaterId);
     try {
       const customManagers = JSON.parse(localStorage.getItem('trio_custom_managers') || '[]');
       const matched = customManagers.find((m) => m.email?.toLowerCase() === user?.email?.toLowerCase());
-      if (matched?.assignedCinemaId || matched?.theaterId) return matched.assignedCinemaId || matched.theaterId;
+      if (matched?.assignedCinemaId || matched?.theaterId) return Number(matched.assignedCinemaId || matched.theaterId);
     } catch {}
-    return null;
+    return 1;
   };
 
   const [selectedCinemaId, setSelectedCinemaId] = useState(getInitialTheaterId);
@@ -67,6 +67,7 @@ export default function TheaterManagerPortal({ onBack }) {
   const [editingScreenId, setEditingScreenId] = useState(null);
   const [shows, setShows] = useState([]);
   const [assignedMovieIds, setAssignedMovieIds] = useState([]);
+  const [moviesList, setMoviesList] = useState(MOVIES_CATALOG);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
@@ -137,12 +138,16 @@ export default function TheaterManagerPortal({ onBack }) {
       })
       .catch(() => []);
 
+    const moviesPromise = movieApi.getMovies()
+      .then(res => (Array.isArray(res.data) && res.data.length > 0 ? res.data : []))
+      .catch(() => []);
+
     const theatersPromise = isAdmin
       ? showApi.getCinemas().then(r => (Array.isArray(r.data) ? r.data : [])).catch(() => [])
       : Promise.resolve([]);
 
-    Promise.all([cinemaPromise, screensPromise, showsPromise, bookingsPromise, theatersPromise])
-      .then(([cinData, scrData, shwData, bkgData, theatersData]) => {
+    Promise.all([cinemaPromise, screensPromise, showsPromise, bookingsPromise, theatersPromise, moviesPromise])
+      .then(([cinData, scrData, shwData, bkgData, theatersData, movData]) => {
         // Resolve cinema information
         let resolvedCinema = cinData;
         if (!resolvedCinema && selectedCinemaId) {
@@ -199,6 +204,16 @@ export default function TheaterManagerPortal({ onBack }) {
         }
         setShows(shwList);
         setBookings(bkgData);
+
+        // Resolve movies from database + catalog
+        const backendMovies = Array.isArray(movData) && movData.length > 0 ? movData : [];
+        const combinedMovies = backendMovies.length > 0
+          ? [
+              ...backendMovies,
+              ...MOVIES_CATALOG.filter((cm) => !backendMovies.some((bm) => bm.id === cm.id || bm.title?.toLowerCase() === cm.title?.toLowerCase())),
+            ]
+          : MOVIES_CATALOG;
+        setMoviesList(combinedMovies);
 
         // Admin inspector theaters list
         let allTh = Array.isArray(theatersData) && theatersData.length > 0 ? theatersData : [];
@@ -345,11 +360,11 @@ export default function TheaterManagerPortal({ onBack }) {
       return;
     }
 
-    const movie = MOVIES_CATALOG.find(m => Number(m.id) === Number(newShow.movieId));
+    const movie = moviesList.find(m => Number(m.id) === Number(newShow.movieId)) || MOVIES_CATALOG.find(m => Number(m.id) === Number(newShow.movieId));
     const scr = screens.find(s => Number(s.id) === Number(newShow.screenId));
     if (!scr) return;
 
-    const created = {
+    let created = {
       id: Date.now(),
       screenId: scr.id,
       screenName: scr.name,
@@ -363,20 +378,31 @@ export default function TheaterManagerPortal({ onBack }) {
     };
 
     try {
-      await showApi.createShow({ ...created, cinemaId: selectedCinemaId, movieId: newShow.movieId });
+      const showRes = await showApi.createShow({
+        movieId: Number(newShow.movieId),
+        theaterId: Number(selectedCinemaId) || 1,
+        screenNumber: Number(scr.screenNumber || scr.id || 1),
+        startTime: newShow.startTime,
+        ticketPrice: pricing.prime || 250,
+        availableSeats: scr.totalSeats || 50,
+      });
+      if (showRes?.data?.id) {
+        created = { ...created, ...showRes.data };
+      }
+      showToast(`Show for "${created.movieTitle}" scheduled in database.`);
     } catch {
-      // Offline fallback
+      showToast(`Scheduled "${created.movieTitle}" locally.`);
     }
 
     setShows(prev => {
-      const next = [created, ...prev];
+      const next = [created, ...prev.filter(s => s.id !== created.id)];
       try {
         localStorage.setItem('trio_shows_' + selectedCinemaId, JSON.stringify(next));
       } catch {}
       return next;
     });
+    setAssignedMovieIds(prev => [...new Set([...prev, created.movieId])]);
     setNewShow({ movieId: '', screenId: '', startTime: '' });
-    showToast(`Scheduled "${created.movieTitle}" on ${created.screenName}.`);
   };
 
   const handleDeleteShow = (showId, movieTitle) => {
@@ -680,7 +706,7 @@ export default function TheaterManagerPortal({ onBack }) {
 
               {shows.length > 0 && bookings.length > 0 && (
                 <AnalyticsDashboard
-                  movies={MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id))}
+                  movies={moviesList.filter(m => assignedMovieIds.includes(m.id))}
                   shows={shows}
                   bookings={bookings}
                   role="THEATER_MANAGER"
@@ -837,7 +863,7 @@ export default function TheaterManagerPortal({ onBack }) {
                 Toggle active catalog titles licensed for screening at this multiplex.
               </p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '0.85rem' }}>
-                {MOVIES_CATALOG.map((m) => {
+                {moviesList.map((m) => {
                   const assigned = assignedMovieIds.includes(m.id);
                   return (
                     <div
@@ -936,14 +962,11 @@ export default function TheaterManagerPortal({ onBack }) {
                     <label style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)', fontWeight: 600, display: 'block', marginBottom: '0.3rem' }}>Movie</label>
                     <select value={newShow.movieId} onChange={(e) => setNewShow({ ...newShow, movieId: Number(e.target.value) })} className="select-field">
                       <option value="">Select Movie...</option>
-                      {MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id)).length > 0
-                        ? MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id)).map(m => (
-                            <option key={m.id} value={m.id}>{m.title}</option>
-                          ))
-                        : MOVIES_CATALOG.map(m => (
-                            <option key={m.id} value={m.id}>{m.title}</option>
-                          ))
-                      }
+                      {moviesList.map(m => (
+                        <option key={m.id} value={m.id}>
+                          {m.title} {m.language ? `(${m.language})` : ''} {assignedMovieIds.includes(m.id) ? '★' : ''}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -1083,7 +1106,7 @@ export default function TheaterManagerPortal({ onBack }) {
               )}
               {shows.length > 0 || bookings.length > 0 ? (
                 <AnalyticsDashboard
-                  movies={MOVIES_CATALOG.filter(m => assignedMovieIds.includes(m.id))}
+                  movies={moviesList.filter(m => assignedMovieIds.includes(m.id))}
                   shows={shows}
                   bookings={bookings}
                   role="THEATER_MANAGER"

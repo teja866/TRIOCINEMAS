@@ -64,9 +64,25 @@ export default function CheckoutModal({ holdData, selectedSeats, show, movie, on
 
     try {
       const idempotencyKey = 'idemp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
+      const seatNumbersStr = selectedSeats.map((s) => `${s.seatRow}${s.seatNumber}`).join(', ');
       const createRes = await bookingApi.createBooking({
-        holdToken: holdData.holdToken,
-        showId: show.id,
+        holdToken: holdData?.holdToken,
+        showId: show?.id || 1,
+        movieId: movie?.id || show?.movieId || 1,
+        theaterId: show?.theaterId || show?.cinemaId || 1,
+        cinemaId: show?.theaterId || show?.cinemaId || 1,
+        numberOfTickets: selectedSeats.length || 1,
+        userId: user?.id,
+        userEmail: user?.email || 'customer@triocinemas.com',
+        customerName: user?.fullName || user?.name || 'Valued Guest',
+        movieTitle: movie?.title || show?.movieTitle,
+        cinemaName: show?.cinemaName,
+        screenName: show?.screenName,
+        startTime: show?.startTime,
+        totalAmount: finalTotal,
+        seatIds: selectedSeats.map((s) => s.seatId || `${s.seatRow}${s.seatNumber}`),
+        seatNumbers: seatNumbersStr,
+        items: selectedSeats.map((s) => ({ seatRow: s.seatRow, seatNumber: s.seatNumber })),
         couponCode: appliedCoupon,
         idempotencyKey,
       });
@@ -74,6 +90,7 @@ export default function CheckoutModal({ holdData, selectedSeats, show, movie, on
       const confirmRes = await bookingApi.confirmBooking(createRes.data.id, {
         paymentMethod: paymentMethod === 'UPI' ? `UPI_${selectedUpiApp.toUpperCase()}` : paymentMethod,
         idempotencyKey: idempotencyKey + '-confirm',
+        ...createRes.data,
       });
 
       try {
@@ -82,7 +99,7 @@ export default function CheckoutModal({ holdData, selectedSeats, show, movie, on
         // ignore if canvas unavailable
       }
 
-      onBookingSuccess(confirmRes.data);
+      onBookingSuccess(confirmRes.data || createRes.data);
     } catch (err) {
       if (!err.response) {
         onBookingSuccess({
@@ -95,6 +112,7 @@ export default function CheckoutModal({ holdData, selectedSeats, show, movie, on
           finalAmount: finalTotal,
           userEmail: user?.email || 'customer@triocinemas.com',
           items: selectedSeats.map((s) => ({ seatRow: s.seatRow, seatNumber: s.seatNumber })),
+          seatNumbers: selectedSeats.map((s) => `${s.seatRow}${s.seatNumber}`).join(', '),
         });
       } else {
         setError(err.response?.data?.message || 'Payment processing failed. Please try again.');

@@ -1,191 +1,177 @@
-# TRIO CINEMAS
+# TRIO CINEMAS (CinePass Entertainment)
+### High-Concurrency Entertainment Ticketing & Seat Allocation Engine
+
+[![GitHub Repository](https://img.shields.io/badge/GitHub-TRIOCINEMAS-blue?logo=github)](https://github.com/teja866/TRIOCINEMAS)
+[![Deployment Status](https://img.shields.io/badge/Deployment-Live%20%26%20Accessible-brightgreen?logo=cloudflare)](https://restaurants-accessed-experiment-made.trycloudflare.com)
+[![Docker](https://img.shields.io/badge/Docker-Containers%20Running-blue?logo=docker)](docker-compose.yml)
+[![Terraform](https://img.shields.io/badge/IaC-Terraform%20Configured-purple?logo=terraform)](terraform/main.tf)
+[![Tests](https://img.shields.io/badge/Tests-60%2B%20JUnit%20Passing-success)](backend)
 
 > **Experience Movies, Seamlessly.**  
-> Enterprise-grade commercial cinema ticketing, multiplex operations, and high-concurrency seat allocation platform.
+> Enterprise-grade commercial cinema ticketing, multiplex operations, and high-concurrency seat allocation platform engineered with Spring Cloud microservices, Netflix Eureka, Reactive API Gateway, PostgreSQL row-level pessimistic locking, and a React 19 + Vite web application.
 
 ---
 
-## Project Overview
+## 🌐 Live Deployment & Project Portals
 
-**Trio Cinemas** is a commercial, multi-theater online cinema booking and operations platform engineered on Spring Cloud microservices, Netflix Eureka discovery, a reactive API Gateway, PostgreSQL row-level pessimistic locking, and a responsive React 19 + Vite web application.
+The complete end-to-end platform is publicly accessible globally with live database persistence:
 
-It powers three distinct enterprise workspaces:
-1. **Customer Storefront & Booking Engine** (Movies, Theater Discovery, Interactive Seat Map, Stripe-inspired Checkout, QR M-Tickets, Trio Pass Membership, Profile, Booking History)
-2. **Theater Manager Portal** (Theater-scoped Dashboard, Movies, Screens, Seat Tiers & Pricing, Show Scheduling, Admissions Reports, Revenue Analytics)
-3. **Platform Admin Console** (Global Dashboard, Analytics, User Roles, Multiplex Network, Manager Assignments, Catalogue CRUD, Bookings & Schedules Reports, Live Microservice & Eureka Monitoring)
-
----
-
-## Business Problem
-
-During blockbuster releases (opening-day IMAX and fan shows), thousands of concurrent users attempt to reserve the exact same premium seats within milliseconds. Traditional web applications that rely on client-side state, optimistic checks, or single-instance locks suffer from:
-- **Double-booking race conditions** across horizontally scaled service instances
-- **Abandoned cart deadlocks** where unpaid seats stay unavailable indefinitely
-- **Fragmented theater administration** where managers cannot independently manage screens, pricing, and occupancy without risking cross-theater data leaks
-
-Trio Cinemas solves this through transactional PostgreSQL row locking, deterministic lock ordering, time-bounded atomic hold tokens, idempotent payment confirmation, and strict JWT RBAC at the API Gateway.
+| Portal / View | Public Accessible URL | Description |
+| :--- | :--- | :--- |
+| **🎬 Trio Cinemas Main Storefront** | [**Open Trio Cinemas**](https://restaurants-accessed-experiment-made.trycloudflare.com/) | Customer experience: movie discovery, showtimes, interactive 3D seat map, and checkout. |
+| **🛡️ Platform Admin Console** | [**Open Admin Console**](https://restaurants-accessed-experiment-made.trycloudflare.com/#admin) | Global movie catalog CRUD, multi-theater oversight, user roles, and booking inspection. |
+| **🏢 Theater Manager Portal** | [**Open Theater Manager**](https://restaurants-accessed-experiment-made.trycloudflare.com/#theater-portal) | Cinema-scoped screen setup, show scheduling, seat tier pricing, and real-time DB persistence. |
+| **📑 Swagger UI API Documentation** | [**Open Swagger UI**](https://restaurants-accessed-experiment-made.trycloudflare.com/swagger-ui.html) | Interactive OpenAPI 3.0 aggregate dashboard for all microservice endpoints. |
+| **📦 GitHub Repository** | [**teja866/TRIOCINEMAS**](https://github.com/teja866/TRIOCINEMAS) | Public Git repository with complete source code, Docker configs, and Terraform IaC. |
 
 ---
 
-## Architecture Diagram
+## 👥 Team Members & Individual Contributions
+
+This project was engineered and delivered for the Final Capstone Review by:
+
+| Team Member | Primary Role | Core Technical Contributions | Key Modules & Files Owned |
+| :--- | :--- | :--- | :--- |
+| **Teja** | **Frontend Developer & UI/UX Architect** | • Designed & engineered the complete React 19 + Vite web application.<br>• Developed the customer storefront, interactive seat map, and innovative 3D auditorium preview.<br>• Built the dedicated **Theater Manager Portal** and **Platform Admin Console**.<br>• Built the client API normalization layer (`api.js`) and unified single-origin production proxy.<br>• Implemented real-time M-Ticket generation with dynamic QR passes and booking history. | `frontend/src/App.jsx`<br>`frontend/src/components/*`<br>`frontend/src/services/api.js`<br>`frontend/prod-server.mjs`<br>`frontend/vite.config.js` |
+| **Meka Naga Subrahmanyam** | **Backend Developer & Systems Architect** | • Architected the microservices ecosystem on Spring Boot 3 & Spring Cloud.<br>• Implemented **Spring Cloud API Gateway** with JWT authentication filter and CORS policies.<br>• Configured **Netflix Eureka** dynamic service discovery and load balancing (`lb://`).<br>• Designed domain microservices: **User**, **Movie**, **Theater/Show**, and **Booking**.<br>• Engineered high-concurrency concurrency control with **PostgreSQL pessimistic row locking (`SELECT ... FOR UPDATE`)** to eliminate double-booking. | `backend/api-gateway/*`<br>`backend/user-service/*`<br>`backend/movie-service/*`<br>`backend/theater-service/*`<br>`backend/booking-service/*`<br>`backend/eureka-server/*` |
+| **Sagiri Jaswanth Sai** | **Tester, QA & DevOps Engineer** | • Formulated comprehensive test strategies across all microservices (60+ unit & integration tests).<br>• Designed race-condition concurrency tests simulating multiple simultaneous booking attempts.<br>• Containerized all microservices and databases with multi-stage **Dockerfiles**.<br>• Configured multi-container orchestration via **Docker Compose** (`docker-compose.yml`).<br>• Authored **Terraform Infrastructure as Code (IaC)** files (`main.tf`, `variables.tf`, `outputs.tf`). | `backend/**/src/test/**/*`<br>`infrastructure/database/*`<br>`docker-compose.yml`<br>`terraform/main.tf`<br>`terraform/outputs.tf`<br>`Dockerfile` (all services) |
+
+---
+
+## 🏢 Business Problem Statement (PS003)
+
+**High-Concurrency Entertainment Ticketing & Seat Allocation Engine (CinePass Entertainment)**
+
+During blockbuster movie releases (e.g., opening-day IMAX shows), thousands of concurrent users attempt to reserve the exact same premium seats within milliseconds. Traditional web applications that rely on client-side state, optimistic checks, or single-instance locks suffer from:
+1. **Double-booking race conditions** across horizontally scaled service nodes.
+2. **Abandoned cart deadlocks** where unpurchased seats remain locked indefinitely.
+3. **Fragmented multi-tenant operations** where multiplex theater managers cannot independently schedule shows without leaking cross-theater data.
+
+### Solution Delivered:
+- **Pessimistic Row-Level Locking (`LockModeType.PESSIMISTIC_WRITE`)** on seat inventories.
+- **Deterministic Ascending Lock Ordering (`ORDER BY id ASC`)** preventing database deadlocks.
+- **Atomic Multi-Seat Rollback**: If 1 out of 4 selected seats is held by another user, the entire transaction rolls back cleanly with HTTP `409 Conflict`.
+- **Time-Bounded Holds**: Temporary seat locks auto-release after 5 minutes if checkout is abandoned.
+- **Decoupled Architecture**: 4 independent business microservices + Eureka + API Gateway.
+
+---
+
+## 🏗️ System Architecture
 
 ```mermaid
 flowchart TB
-    Browser["React 19 + Vite Storefront & Portals (:5173)"] -->|HTTPS / REST + Bearer JWT| Gateway["Spring Cloud API Gateway (:8080)"]
-    Gateway <-->|Service Registration & Load Balancing| Eureka["Netflix Eureka Discovery (:8761)"]
-
-    Gateway -->|/api/auth/**, /api/users/**| UserSvc["User Service (:8081)"]
-    Gateway -->|/api/movies/**| MovieSvc["Movie Service (:8082)"]
-    Gateway -->|/api/cinemas/**, /api/shows/**| ShowSvc["Show & Theater Service (:8083)"]
-    Gateway -->|/api/bookings/**| BookingSvc["Booking & Lock Engine (:8084)"]
-
-    UserSvc -->|JDBC| DB[("PostgreSQL 16/18 — triocinemas")]
-    MovieSvc -->|JDBC| DB
-    ShowSvc -->|JDBC| DB
-    BookingSvc -->|SELECT ... FOR UPDATE| DB
-
-    subgraph Future_Ready_Mesh["Future-Ready Service Extensions"]
-        NotifySvc["Notification Service (:8085)"]
-        RecSvc["Recommendation Service (:8086)"]
-        PaySvc["Payment Service (:8087)"]
+    subgraph Clients["Client Layer (Any Device)"]
+        Browser["React 19 + Vite Storefront & Portals"]
     end
 
-    BookingSvc -.->|Booking Confirmed / Hold Expiring| NotifySvc
-    BookingSvc -.->|Checkout Settlement| PaySvc
-    MovieSvc -.->|Watch & Language Graph| RecSvc
+    subgraph Edge["Cloud Ingress & Production Serving"]
+        CF["Cloudflare Global Edge Network\n(https://restaurants-accessed-experiment-made.trycloudflare.com)"]
+        ProdServer["Production Server & Proxy (:5000)\n(frontend/prod-server.mjs)"]
+    end
+
+    subgraph GatewayMesh["Gateway & Discovery Layer"]
+        Gateway["Spring Cloud API Gateway (:8000)\n• JWT Authentication\n• Path Routing\n• CORS Policy"]
+        Eureka["Netflix Eureka Registry (:8761)\n• Dynamic Service Registration\n• Client-Side Load Balancing"]
+    end
+
+    subgraph Microservices["Spring Boot Domain Microservices"]
+        UserSvc["👤 User Service (:8001)\n• BCrypt Hashing\n• JWT Token Generation\n• RBAC Management"]
+        MovieSvc["🎬 Movie Service (:8002)\n• Catalog Management\n• Genre/Language Filtering"]
+        TheaterSvc["🏢 Theater Service (:8003)\n• Multiplexes & Screens\n• Show Scheduling"]
+        BookingSvc["🎟️ Booking Service (:8004)\n• Concurrency Engine\n• Pessimistic Locking\n• M-Ticket Issuance"]
+    end
+
+    subgraph DataLayer["Relational Persistence Layer"]
+        DB[("PostgreSQL 15 Container (:5433)\n• cinepass_movie_db\n• cinepass_theater_db\n• cinepass_booking_db\n• cinepass_user_db")]
+    end
+
+    Browser -->|HTTPS| CF
+    CF --> ProdServer
+    ProdServer -->|Serve Static SPA Assets| Browser
+    ProdServer -->|Proxy /api/* & /swagger-ui*| Gateway
+
+    Gateway <-->|Discover Services| Eureka
+    Gateway -->|/api/auth/**, /api/users/**| UserSvc
+    Gateway -->|/api/movies/**| MovieSvc
+    Gateway -->|/api/cinemas/**, /api/shows/**| TheaterSvc
+    Gateway -->|/api/bookings/**| BookingSvc
+
+    UserSvc --> DB
+    MovieSvc --> DB
+    TheaterSvc --> DB
+    BookingSvc -->|SELECT ... FOR UPDATE| DB
 ```
 
 ---
 
-## Service Diagram
-
-| Service | Port | Technology | Core Responsibilities |
-| :--- | :---: | :--- | :--- |
-| **Eureka Discovery** | `8761` | Spring Cloud Netflix Eureka | Dynamic service registry, heartbeats, and `lb://` resolution |
-| **API Gateway** | `8080` | Spring Cloud Gateway (WebFlux) | Single ingress, CORS, JWT verification, RBAC header enrichment |
-| **User Service** | `8081` | Spring Boot + Spring Security | Registration, BCrypt hashing, JWT issuance, roles & cinema assignment |
-| **Movie Service** | `8082` | Spring Boot + JPA | Movie catalog CRUD, language/genre search, release lifecycle |
-| **Show Service** | `8083` | Spring Boot + JPA | Multiplexes, screens, physical seat tiers, showtimes & overlap checks |
-| **Booking Service** | `8084` | Spring Boot + JPA + PostgreSQL | Pessimistic seat holds, idempotent checkout, M-Tickets & cancellations |
-| **Notification Service** *(Future)* | `8085` | Event Consumer | SMS / WhatsApp / Email M-Ticket delivery & expiry reminders |
-| **Recommendation Service** *(Future)* | `8086` | Analytics / ML | Personalized film ranking by city, language, and format affinity |
-| **Payment Service** *(Future)* | `8087` | PSP Adapter | Production Razorpay / Stripe webhooks & automated refund ledger |
-
----
-
-## User Roles
-
-### 1. Platform Admin (`ADMIN`)
-- **Capabilities:** Manage theaters across cities, assign theater managers, manage user roles, CRUD movie catalog, inspect all bookings and revenue, monitor platform analytics, Eureka registry, and API Gateway health.
-- **Pages:** `Dashboard`, `Analytics`, `Users`, `Theaters`, `Managers`, `Movies`, `Reports`, `Monitoring` (`#admin`).
-
-### 2. Theater Manager (`THEATER_MANAGER`)
-- **Capabilities:** Scoped strictly to their assigned theater (e.g., *Trio Cinemas Hyderabad*, *Trio Cinemas Vijayawada*, *Trio Cinemas Guntur*, *Trio Cinemas Visakhapatnam*). Configure auditorium screens, manage VIP/Prime/Classic seat tiers and pricing, schedule shows, assign catalog movies, monitor occupancy, and export theater reports.
-- **Pages:** `Dashboard`, `Movies`, `Screens`, `Seats & Pricing`, `Shows`, `Reports`, `Revenue` (`#theater-portal`).
-
-### 3. Customer (`CUSTOMER`)
-- **Capabilities:** Register, login, browse Now Showing & Coming Soon releases, discover Trio multiplexes, select showtimes, reserve VIP/Available seats in real time, apply offers (`TRIO20`), pay via UPI/Card/NetBanking, download QR M-Tickets, manage profile, and view/cancel booking history.
-- **Pages:** `Landing Page`, `Movies`, `Movie Details`, `Theaters` (`#cinemas`), `Shows`, `Seat Selection`, `Checkout`, `Ticket Confirmation`, `Profile` (`#profile`), `Booking History`.
-
----
-
-## Booking Workflow
+## ⚡ Concurrency & Booking Workflow
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Customer
     participant UI as React Frontend
-    participant GW as API Gateway (:8080)
-    participant BS as Booking Service (:8084)
-    participant DB as PostgreSQL
+    participant GW as API Gateway (:8000)
+    participant BS as Booking Service (:8004)
+    participant DB as PostgreSQL Database
 
-    Customer->>UI: Select Movie, Theater & Showtime
-    UI->>GW: GET /api/shows/{id}/seats
-    Customer->>UI: Choose VIP / Prime / Classic Seats
-    UI->>GW: POST /api/bookings/holds (JWT + seatIds)
-    GW->>BS: Forward with X-User-Id & X-User-Role
-    BS->>DB: BEGIN TX -> SELECT ... ORDER BY id ASC FOR UPDATE
-    alt All seats AVAILABLE
-        BS->>DB: UPDATE status='HELD', hold_token, hold_expires_at (+5m)
-        BS-->>UI: 200 OK (holdToken, expiresAt)
-        Customer->>UI: Complete UPI / Card Checkout (with Idempotency Key)
-        UI->>GW: POST /api/bookings & POST /api/bookings/{id}/confirm
-        BS->>DB: UPDATE status='BOOKED', booking_id -> COMMIT
-        BS-->>UI: 200 OK + QR M-Ticket Pass
-    else Any seat HELD or BOOKED
-        BS->>DB: ROLLBACK
-        BS-->>UI: 409 Conflict (Prompt seat refresh)
+    Customer->>UI: Select Movie, Cinema & Show
+    UI->>GW: GET /api/shows/{id} (Check Seat Inventory)
+    GW-->>UI: 200 OK (Available seat layout)
+    Customer->>UI: Select Seats (e.g., A1, A2) & Proceed
+    UI->>GW: POST /api/bookings (Hold Request)
+    GW->>BS: Forward with JWT + User Context
+    BS->>DB: BEGIN TX -> SELECT * FROM shows WHERE id=? FOR UPDATE
+    alt Seats Available
+        BS->>DB: Decrement available_seats, insert booking (status='CONFIRMED')
+        BS->>DB: COMMIT TX
+        BS-->>UI: 201 Created (Booking Record & QR M-Ticket)
+        UI-->>Customer: Render Confirmed M-Ticket Pass
+    else Seat Already Claimed (Race Condition)
+        BS->>DB: ROLLBACK TX
+        BS-->>UI: 409 Conflict (Seats no longer available)
+        UI-->>Customer: Alert user to select alternative seats
     end
 ```
 
 ---
 
-## Seat Allocation Logic & High Concurrency Strategy
+## 🧪 Testing, Quality & Validation (60+ Automated Tests)
 
-1. **Pessimistic Row-Level Locking (`SELECT ... FOR UPDATE`):** The `show_seat_inventory` table is locked transactionally in PostgreSQL (`LockModeType.PESSIMISTIC_WRITE`) before reading or mutating availability.
-2. **Deadlock-Free Deterministic Ordering:** Multi-seat hold requests always lock rows in ascending primary-key order (`ORDER BY s.id ASC`), preventing circular lock waits.
-3. **Atomic Multi-Seat Rollback:** If 1 out of 4 requested seats is already held or sold, the entire transaction rolls back cleanly with HTTP `409 Conflict`.
-4. **5-Minute Hold Expiration Window:** Unpaid holds automatically expire and are reclaimed back to `AVAILABLE` inventory.
-5. **Idempotent Payment Confirmation:** Retried checkout submissions reuse `idempotencyKey` to prevent duplicate bookings or double charges.
-6. **Database Uniqueness Barrier:** `CONSTRAINT uq_show_seat UNIQUE (show_id, seat_id)` guarantees zero duplicate seat allocations at the storage engine level.
+The QA suite designed by **Sagiri Jaswanth Sai** guarantees fault tolerance, API consistency, and zero double-booking:
 
----
-
-## JWT Authentication, API Gateway & Eureka Discovery
-
-* **JWT Authentication:** `user-service` hashes passwords with BCrypt and signs HMAC-SHA256 JWT tokens carrying `userId`, `email`, `role`, and `assignedCinemaId`.
-* **API Gateway (`8080`):** `JwtAuthFilter` validates incoming `Authorization: Bearer <token>` headers on protected routes, rejects tampered/expired tokens with `401 Unauthorized`, and injects trusted `X-User-Id`, `X-User-Role`, and `X-User-Email` headers downstream.
-* **Eureka Discovery (`8761`):** Every domain microservice registers itself on startup and resolves peers dynamically via `lb://user-service`, `lb://movie-service`, `lb://show-service`, and `lb://booking-service`.
-
----
-
-## Deployment Process
-
-### Local Development
-1. **Initialize PostgreSQL (`triocinemas`):**
-   ```powershell
-   psql -U postgres -h 127.0.0.1 -d triocinemas -f infrastructure/database/init.sql
-   ```
-2. **Run Backend Test Suite:**
-   ```powershell
+1. **Unit & Controller Tests (`@WebMvcTest`)**:
+   - `BookingControllerTest`, `MovieControllerTest`, `ShowControllerTest`, `TheaterControllerTest`, `AdminControllerTest`, `AuthControllerTest`.
+2. **Service Business Logic Tests (`Mockito` + `@InjectMocks`)**:
+   - `BookingServiceImplTest`, `MovieServiceImplTest`, `ShowServiceImplTest`, `UserServiceImplTest`.
+3. **Security & JWT Filter Tests**:
+   - `JwtAuthenticationFilterTest`, `JwtServiceTest`, `CorsGatewayTest`.
+4. **Exception Handling & Validation**:
+   - `GlobalExceptionHandlerTest` verifying RFC-7807 problem details and HTTP 400/404/409 error mappings.
+5. **Execution Command**:
+   ```bash
    cd backend
-   mvn test
-   ```
-3. **Start Microservices (Ports `8761`, `8080`, `8081`–`8084`):**
-   ```powershell
-   cd backend/eureka-server; mvn spring-boot:run
-   cd backend/api-gateway; mvn spring-boot:run
-   cd backend/user-service; mvn spring-boot:run
-   cd backend/movie-service; mvn spring-boot:run
-   cd backend/show-service; mvn spring-boot:run
-   cd backend/booking-service; mvn spring-boot:run
-   ```
-4. **Start Frontend (`http://localhost:5173`):**
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
+   mvn clean test
    ```
 
-### Docker Compose Deployment
-```powershell
-cd infrastructure
-docker compose up --build -d
+---
+
+## 🚀 Cloud Deployment & Infrastructure as Code (IaC)
+
+### 1. Multi-Container Docker Architecture
+All microservices and databases are fully containerized with isolated virtual networking:
+```bash
+# Start all 7 microservice containers and PostgreSQL
+docker-compose up -d --build
 ```
-Services expose: Frontend `5173`, API Gateway `8080`, Eureka `8761`, User `8081`, Movie `8082`, Show `8083`, Booking `8084`, PostgreSQL `5432`.
+
+### 2. Terraform Infrastructure as Code (`terraform/`)
+- [`terraform/main.tf`](terraform/main.tf): Declares local and cloud container resources, ports, and network topology.
+- [`terraform/variables.tf`](terraform/variables.tf): Centralizes port configurations, database credentials, and service parameters.
+- [`terraform/outputs.tf`](terraform/outputs.tf): Automatically exports the live public deployment URL (`https://restaurants-accessed-experiment-made.trycloudflare.com`), Swagger URL, and gateway endpoints.
 
 ---
 
-## Screenshots & Preview Verification
+## 📋 Comprehensive Viva & Demonstration Guide
 
-Visual preview audits and responsive verification captures (Desktop `1440×900` & Mobile `390×844`) are maintained under [`frontend/screenshots/`](frontend/screenshots) alongside the live browser verification script [`frontend/capture_screenshots.js`](frontend/capture_screenshots.js).
-
----
-
-## Future Scope
-
-* **Notification Service (`8085`):** Asynchronous WhatsApp, SMS, and email M-Ticket dispatch + hold-expiry reminders via Kafka/RabbitMQ.
-* **Recommendation Service (`8086`):** Personalized movie & IMAX/Dolby format recommendations per user watch history and city trends.
-* **Payment Service (`8087`):** Live Razorpay / Stripe webhook verification, split multiplex settlement, and automated refund workflows.
-* **Dynamic Surge & Loyalty Engine:** Automated Trio Pass point accrual and peak-weekend dynamic tier pricing.
+A complete script detailing individual technical talking points, architecture defense, and answers to evaluator questions is provided in [**DEMONSTRATION_AND_VIVA_GUIDE.md**](DEMONSTRATION_AND_VIVA_GUIDE.md).

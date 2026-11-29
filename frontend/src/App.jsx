@@ -148,8 +148,23 @@ export default function App() {
     setLoading(true);
     Promise.all([movieApi.getMovies(), showApi.getCinemas({ city: selectedCity })])
       .then(([moviesRes, cinemasRes]) => {
-        setMovies(moviesRes.data?.length ? moviesRes.data : MOVIES_CATALOG);
-        setCinemas(cinemasRes.data?.length ? cinemasRes.data : FLAGSHIP_THEATERS);
+        const backendMovies = Array.isArray(moviesRes.data) ? moviesRes.data : [];
+        const combinedMovies = backendMovies.length
+          ? [
+              ...backendMovies,
+              ...MOVIES_CATALOG.filter((cm) => !backendMovies.some((bm) => bm.id === cm.id || bm.title.toLowerCase() === cm.title.toLowerCase())),
+            ]
+          : MOVIES_CATALOG;
+        setMovies(combinedMovies);
+
+        const backendCinemas = Array.isArray(cinemasRes.data) ? cinemasRes.data : [];
+        const combinedCinemas = backendCinemas.length
+          ? [
+              ...backendCinemas,
+              ...FLAGSHIP_THEATERS.filter((ct) => !backendCinemas.some((bt) => bt.id === ct.id || bt.name.toLowerCase() === ct.name.toLowerCase())),
+            ]
+          : FLAGSHIP_THEATERS;
+        setCinemas(combinedCinemas);
       })
       .catch(() => {
         setMovies(MOVIES_CATALOG);

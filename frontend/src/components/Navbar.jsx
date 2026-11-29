@@ -210,6 +210,69 @@ export default function Navbar({
 
         {/* Right Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+          {/* Quick Direct Portal Links for Staff & Pass Holders */}
+          {isAuthenticated && (
+            <>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onViewChange('admin')}
+                  className="btn btn-ghost"
+                  style={{
+                    color: currentView === 'admin' ? '#facc15' : '#eab308',
+                    background: currentView === 'admin' ? 'rgba(234, 179, 8, 0.2)' : 'rgba(234, 179, 8, 0.08)',
+                    border: '1px solid rgba(234, 179, 8, 0.4)',
+                    borderRadius: 'var(--radius-full)',
+                    fontSize: 'var(--text-xs)',
+                    padding: '5px 10px',
+                    fontWeight: 700,
+                  }}
+                >
+                  <ShieldCheck size={13} />
+                  Admin Console
+                </button>
+              )}
+
+              {(isTheaterManager || isAdmin) && (
+                <button
+                  type="button"
+                  onClick={() => onViewChange('theater-portal')}
+                  className="btn btn-ghost"
+                  style={{
+                    color: currentView === 'theater-portal' ? '#fcd34d' : 'var(--accent-brass-text)',
+                    background: currentView === 'theater-portal' ? 'rgba(216, 183, 142, 0.25)' : 'rgba(216, 183, 142, 0.08)',
+                    border: '1px solid rgba(216, 183, 142, 0.4)',
+                    borderRadius: 'var(--radius-full)',
+                    fontSize: 'var(--text-xs)',
+                    padding: '5px 10px',
+                    fontWeight: 700,
+                  }}
+                >
+                  <Building2 size={13} />
+                  Manager Portal
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onOpenBookings}
+                className="btn btn-ghost"
+                style={{
+                  color: 'var(--foreground)',
+                  background: '#272727',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-full)',
+                  fontSize: 'var(--text-xs)',
+                  padding: '5px 10px',
+                  fontWeight: 600,
+                }}
+              >
+                <Ticket size={13} color="var(--primary)" />
+                My Passes
+              </button>
+            </>
+          )}
+
           {/* City Picker */}
           <button
             type="button"

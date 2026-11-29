@@ -1,5 +1,6 @@
 package com.klu.apigateway;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.annotation.Bean;
@@ -15,16 +16,41 @@ import org.springframework.web.cors.reactive.CorsUtils;
 import org.springframework.web.cors.reactive.CorsWebFilter;
 import org.springframework.web.cors.reactive.DefaultCorsProcessor;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.web.reactive.function.server.RequestPredicates;
+import org.springframework.web.reactive.function.server.RouterFunction;
+import org.springframework.web.reactive.function.server.RouterFunctions;
+import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
 @Configuration
 public class GatewayConfig {
+
+    @Value("${USER_SERVICE_URL:http://localhost:8001}")
+    private String userServiceUrl;
+
+    @Value("${MOVIE_SERVICE_URL:http://localhost:8002}")
+    private String movieServiceUrl;
+
+    @Value("${THEATER_SERVICE_URL:http://localhost:8003}")
+    private String theaterServiceUrl;
+
+    @Value("${BOOKING_SERVICE_URL:http://localhost:8004}")
+    private String bookingServiceUrl;
+
+    @Bean
+    public RouterFunction<ServerResponse> rootRouter() {
+        return RouterFunctions.route(
+            RequestPredicates.GET("/"),
+            req -> ServerResponse.temporaryRedirect(URI.create("/swagger-ui.html")).build()
+        );
+    }
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -100,7 +126,7 @@ public class GatewayConfig {
                                         "/v3/api-docs"
                                 )
                         )
-                        .uri("lb://USER-SERVICE")
+                        .uri(userServiceUrl)
                 )
 
                 // Movie Service Swagger
@@ -112,7 +138,7 @@ public class GatewayConfig {
                                         "/v3/api-docs"
                                 )
                         )
-                        .uri("lb://MOVIE-SERVICE")
+                        .uri(movieServiceUrl)
                 )
 
                 // Theater Service Swagger
@@ -124,7 +150,7 @@ public class GatewayConfig {
                                         "/v3/api-docs"
                                 )
                         )
-                        .uri("lb://THEATER-SERVICE")
+                        .uri(theaterServiceUrl)
                 )
 
                 // Booking Service Swagger
@@ -136,7 +162,7 @@ public class GatewayConfig {
                                         "/v3/api-docs"
                                 )
                         )
-                        .uri("lb://BOOKING-SERVICE")
+                        .uri(bookingServiceUrl)
                 )
 
                 .build();
